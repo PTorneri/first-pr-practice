@@ -8,8 +8,9 @@
 // de lá do que editar à mão.
 //
 // ATENÇÃO: os blocos abaixo servem a coisas diferentes e TODOS precisam
-// existir. `syncCodes` é a sincronização por código do v1 (o app que está no
-// ar); sem ele, o v1 quebra.
+// existir. `syncCodes` era a sincronização por código do v1, sem login. O
+// produto agora exige conta Google, e o progresso viaja em users/{uid}.
+// A coleção fica fechada para o cliente: nenhum read, nenhum write.
 
 rules_version = '2';
 service cloud.firestore {
@@ -21,11 +22,14 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == 'COLE_SEU_UID_AQUI';
     }
 
-    // --- V1: sincronização por código ---
-    // O "código" de 8+ caracteres funciona como senha: só quem tem o código
-    // exato lê/escreve aquele documento. Não há login neste modelo.
+    // --- syncCodes: coleção morta ---
+    // Era a sincronização por código, sem autenticação. Qualquer cliente
+    // lia e escrevia qualquer documento com código de 8+ caracteres.
+    // O v2 entra só com Google e grava o progresso em users/{uid}.
+    // Negar tudo aqui fecha a porta antiga; o Admin SDK continua podendo
+    // ler o que já estiver gravado, se um dia for preciso migrar.
     match /syncCodes/{code} {
-      allow read, write: if code.size() >= 8;
+      allow read, write: if false;
     }
 
     // --- V2: progresso por conta ---

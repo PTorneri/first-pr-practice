@@ -38,6 +38,7 @@ const PLANO_MENSAL = {
 
 const GRACA_RENOVACAO_MS = 2 * 86400000;
 const DIAS_ASSINATURA_FALLBACK = 30;
+const MOEDA_ESPERADA = "BRL";
 
 const ORIGENS_PERMITIDAS = [
   "https://sagaxedu.com.br",
@@ -272,6 +273,82 @@ function pagamentoDeAssinatura(pagamento) {
   const poi = pagamento.point_of_interaction || {};
   if (poi.type === "SUBSCRIPTIONS") return true;
   return false;
+}
+
+// ---------- Valor pago ----------
+//
+// Liberar acesso sem conferir o valor deixava um pagamento adulterado de
+// qualquer quantia abrir 90 dias. O preço de cada plano mora nas constantes
+// acima; o checkout cobra exatamente isso.
+//
+// O que se confere é `transaction_amount`, o custo do produto. No cartão
+// parcelado o comprador paga juros da plataforma, e esse extra aparece em
+// `transaction_details.total_paid_amount` — não no custo do plano. Por isso
+// a comparação é contra o preço anunciado, e um valor MAIOR passa: recusar
+// quem pagou o plano e ainda os juros barraria compra legítima.
+//
+// Não há cupom neste produto. `coupon_amount` do Mercado Pago, se vier,
+// entra na conta: o que importa é o que de fato cobriu o plano. Sem cupom
+// no checkout, um desconto inesperado não pode abrir o acesso pelo preço
+// cheio que ninguém pagou.
+//
+// A comparação é em centavos, com arredondamento, porque 49.99 em ponto
+// flutuante não é exatamente 49.99.
+
+function paraCentavos(valor) {
+  const n = typeof valor === "number" ? valor : Number(valor);
+  if (!isFinite(n)) return null;
+  return Math.round(n * 100);
+}
+
+function valorCobertoPeloPagamento(pagamento) {
+  if (!pagamento) return null;
+  const bruto = paraCentavos(pagamento.transaction_amount);
+  if (bruto == null) return null;
+  const cupom = paraCentavos(pagamento.coupon_amount);
+  if (cupom != null && cupom > 0) return bruto - cupom;
+  return bruto;
+}
+
+function precoDoPlanoEmCentavos(plano) {
+  if (plano === "mensal") return paraCentavos(PLANO_MENSAL.valor);
+  if (plano === "noventa") return paraCentavos(PLANO_NOVENTA.valor);
+  return null;
+}
+
+function conferirValorPago({ valorCentavos, moeda, plano, logger, contexto }) {
+  const esperado = precoDoPlanoEmCentavos(plano);
+  const ctx = contexto || {};
+  if (moeda && String(moeda).toUpperCase() !== MOEDA_ESPERADA) {
+    if (logger) {
+      logger.warn("[mp] moeda diferente da esperada — acesso nao liberado", {
+        plano: plano || null,
+        moeda: moeda,
+        esperada: MOEDA_ESPERADA,
+        transacao: ctx.transacao || null,
+      });
+    }
+    return false;
+  }
+  if (esperado == null || valorCentavos == null || valorCentavos < esperado) {
+    if (logger) {
+      logger.warn("[mp] valor pago insuficiente ou ausente — acesso nao liberado", {
+        plano: plano || null,
+        pagoCentavos: valorCentavos,
+        esperadoCentavos: esperado,
+        transacao: ctx.transacao || null,
+      });
+    }
+    return false;
+  }
+  return true;
+}
+
+function planoParaLiberar(pagamento) {
+  const plano = planoDoPagamento(pagamento);
+  if (pagamentoDeAssinatura(pagamento) || plano === "mensal") return "mensal";
+  if (plano === "noventa") return "noventa";
+  return plano;
 }
 
 // ---------- Persistência (mesmo esquema da Cakto) ----------
@@ -616,6 +693,29 @@ async function processarPagamento({ pagamento, db, token, fetchImpl, agora, logg
   const oferta = assinatura || plano === "mensal" ? PLANO_MENSAL.oferta : PLANO_NOVENTA.oferta;
 
   if (status === "approved") {
+    const planoAlvo = planoParaLiberar(pagamento);
+    if (planoAlvo !== "mensal" && planoAlvo !== "noventa") {
+      if (logger) {
+        logger.warn("[mp] pagamento aprovado de plano desconhecido — acesso nao liberado", {
+          plano: planoAlvo,
+          transacao: pagamento.id || null,
+          valor: isNaN(valor) ? null : valor,
+        });
+      }
+      return { resultado: "plano-desconhecido", acao: null, email: email };
+    }
+    if (
+      !conferirValorPago({
+        valorCentavos: valorCobertoPeloPagamento(pagamento),
+        moeda: pagamento.currency_id,
+        plano: planoAlvo,
+        logger: logger,
+        contexto: { transacao: pagamento.id },
+      })
+    ) {
+      return { resultado: "valor-invalido", acao: null, email: email };
+    }
+
     if (assinatura || plano === "mensal") {
       let expira = 0;
       let assinaturaId = null;
@@ -667,10 +767,6 @@ async function processarPagamento({ pagamento, db, token, fetchImpl, agora, logg
       return { resultado: resultado, acao: "assinatura-cobranca", email: email };
     }
 
-    if (plano && plano !== "noventa") {
-      if (logger) logger.warn("[mp] pagamento aprovado de plano desconhecido", { plano: plano });
-    }
-
     const resultado = await aplicarAcao({
       db: db,
       acao: "liberar",
@@ -702,7 +798,7 @@ async function processarPagamento({ pagamento, db, token, fetchImpl, agora, logg
   return { resultado: "ignorado", acao: null, email: email };
 }
 
-async function processarPreapproval({ preapproval, db, agora }) {
+async function processarPreapproval({ preapproval, db, agora, logger }) {
   const email = await resolverEmail({
     db: db,
     metadata: preapproval.metadata,
@@ -713,6 +809,26 @@ async function processarPreapproval({ preapproval, db, agora }) {
 
   const status = preapproval.status;
   if (status === "authorized") {
+    const recorrente = (preapproval && preapproval.auto_recurring) || {};
+    const valorAssinatura =
+      recorrente.transaction_amount != null
+        ? recorrente.transaction_amount
+        : preapproval.transaction_amount;
+    // Sem valor no recurso, a assinatura foi criada por nós a R$ 19,99 e o
+    // Mercado Pago autenticou o webhook. Com valor, ele tem que cobrir o plano.
+    if (valorAssinatura != null || recorrente.currency_id) {
+      if (
+        !conferirValorPago({
+          valorCentavos: paraCentavos(valorAssinatura),
+          moeda: recorrente.currency_id,
+          plano: "mensal",
+          logger: logger,
+          contexto: { transacao: preapproval.id },
+        })
+      ) {
+        return { resultado: "valor-invalido", acao: null, email: email };
+      }
+    }
     const resultado = await aplicarAcao({
       db: db,
       acao: "assinatura-cobranca",
@@ -752,6 +868,7 @@ async function processarCobrancaAssinatura({
   token,
   fetchImpl,
   agora,
+  logger,
 }) {
   let preapproval = null;
   if (cobranca.preapproval_id) {
@@ -784,6 +901,17 @@ async function processarCobrancaAssinatura({
   if (pagamentoStatus === "approved" || cobranca.status === "processed") {
     if (pagamentoStatus && pagamentoStatus !== "approved") {
       return { resultado: "ignorado", acao: null, email: email };
+    }
+    if (
+      !conferirValorPago({
+        valorCentavos: paraCentavos(valor),
+        moeda: cobranca.currency_id,
+        plano: "mensal",
+        logger: logger,
+        contexto: { transacao: cobranca.id },
+      })
+    ) {
+      return { resultado: "valor-invalido", acao: null, email: email };
     }
     const resultado = await aplicarAcao({
       db: db,
@@ -887,6 +1015,7 @@ async function tratarWebhook(req, res, deps) {
         preapproval: recurso.json,
         db: deps.db,
         agora: deps.agora,
+        logger: deps.logger,
       });
     } else {
       saida = await processarCobrancaAssinatura({
@@ -895,6 +1024,7 @@ async function tratarWebhook(req, res, deps) {
         token: accessToken,
         fetchImpl: deps.fetchImpl,
         agora: deps.agora,
+        logger: deps.logger,
       });
     }
 
@@ -922,6 +1052,7 @@ module.exports = {
   WEBHOOK_URL,
   PLANO_NOVENTA,
   PLANO_MENSAL,
+  MOEDA_ESPERADA,
   ORIGENS_PERMITIDAS,
   normalizarEmail,
   novaValidade,
@@ -936,6 +1067,9 @@ module.exports = {
   referenciaDoCheckoutPro,
   resolverEmail,
   planoDoPagamento,
+  paraCentavos,
+  conferirValorPago,
+  valorCobertoPeloPagamento,
   tratarCheckout,
   tratarWebhook,
   criarCheckoutNoventa,

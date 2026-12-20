@@ -15,6 +15,9 @@ const {
   tratarWebhook,
   codificarEmailCheckoutPro,
   decodificarEmailCheckoutPro,
+  paraCentavos,
+  conferirValorPago,
+  valorCobertoPeloPagamento,
   PLANO_NOVENTA,
   PLANO_MENSAL,
 } = require("./mercadopago");
@@ -482,6 +485,316 @@ test("chargeback revoga o acesso na hora", async () => {
   const res = resFake();
   await tratarWebhook(reqWebhook({ topico: "payment", dataId: "pay-cb" }), res, depsBase(db, fetchImpl));
   assert.equal(db._docs["assinaturas/" + EMAIL].ativa, false);
+});
+
+test("paraCentavos arredonda reais para centavos e recusa valor inválido", () => {
+  assert.equal(paraCentavos(49.99), 4999);
+  assert.equal(paraCentavos("19.99"), 1999);
+  assert.equal(paraCentavos(undefined), null);
+  assert.equal(paraCentavos("abc"), null);
+});
+
+test("conferirValorPago aceita o preço do plano e recusa valor menor", () => {
+  const logger = { warn() {} };
+  assert.equal(
+    conferirValorPago({
+      valorCentavos: 4999,
+      moeda: "BRL",
+      plano: "noventa",
+      logger: logger,
+    }),
+    true
+  );
+  assert.equal(
+    conferirValorPago({
+      valorCentavos: 1999,
+      moeda: "BRL",
+      plano: "mensal",
+      logger: logger,
+    }),
+    true
+  );
+  assert.equal(
+    conferirValorPago({
+      valorCentavos: 1999,
+      moeda: "BRL",
+      plano: "noventa",
+      logger: logger,
+    }),
+    false
+  );
+  assert.equal(
+    conferirValorPago({
+      valorCentavos: 4999,
+      moeda: "USD",
+      plano: "noventa",
+      logger: logger,
+    }),
+    false
+  );
+});
+
+test("pagamento mensal aprovado de R$ 19,99 libera o plano mensal", async () => {
+  const db = criarDbMemoria();
+  const fetchImpl = fetchPorCaminho({
+    "/v1/payments/pay-mes": {
+      id: "pay-mes",
+      status: "approved",
+      transaction_amount: 19.99,
+      currency_id: "BRL",
+      metadata: { email: EMAIL, plano: "mensal" },
+      additional_info: { items: [{ id: "plano-mensal" }] },
+    },
+  });
+
+  const res = resFake();
+  await tratarWebhook(reqWebhook({ topico: "payment", dataId: "pay-mes" }), res, depsBase(db, fetchImpl));
+
+  assert.equal(res.out.statusCode, 200);
+  assert.equal(res.out.body, "aplicado");
+  const ass = db._docs["assinaturas/" + EMAIL];
+  assert.equal(ass.ativa, true);
+  assert.equal(ass.plano, "mensal");
+  assert.equal(ass.liberadoPor, "webhook:mercadopago:payment.approved");
+});
+
+test("pagamento de 90 dias com juros de parcelamento ainda libera", async () => {
+  const db = criarDbMemoria();
+  const fetchImpl = fetchPorCaminho({
+    "/v1/payments/pay-parcela": {
+      id: "pay-parcela",
+      status: "approved",
+      transaction_amount: 49.99,
+      currency_id: "BRL",
+      installments: 3,
+      metadata: { email: EMAIL, plano: "noventa" },
+      additional_info: { items: [{ id: "plano-90-dias" }] },
+      transaction_details: { total_paid_amount: 54.9 },
+    },
+  });
+
+  const res = resFake();
+  await tratarWebhook(
+    reqWebhook({ topico: "payment", dataId: "pay-parcela" }),
+    res,
+    depsBase(db, fetchImpl)
+  );
+
+  assert.equal(res.out.body, "aplicado");
+  assert.equal(db._docs["assinaturas/" + EMAIL].plano, "90 dias");
+});
+
+test("pagamento de 90 dias abaixo do preço não libera acesso", async () => {
+  const db = criarDbMemoria();
+  const avisos = [];
+  const fetchImpl = fetchPorCaminho({
+    "/v1/payments/pay-baixo": {
+      id: "pay-baixo",
+      status: "approved",
+      transaction_amount: 1.0,
+      currency_id: "BRL",
+      metadata: { email: EMAIL, plano: "noventa" },
+      additional_info: { items: [{ id: "plano-90-dias" }] },
+    },
+  });
+  const deps = depsBase(db, fetchImpl);
+  deps.logger = {
+    warn(msg, extra) {
+      avisos.push({ msg: msg, extra: extra });
+    },
+    error() {},
+    info() {},
+  };
+
+  const res = resFake();
+  await tratarWebhook(reqWebhook({ topico: "payment", dataId: "pay-baixo" }), res, deps);
+
+  assert.equal(res.out.statusCode, 200);
+  assert.equal(res.out.body, "valor-invalido");
+  assert.equal(db._docs["assinaturas/" + EMAIL], undefined);
+  assert.equal(db._docs["webhooksProcessados/mp:pay-baixo:payment.approved"], undefined);
+  assert.equal(avisos.length > 0, true);
+  assert.match(avisos[0].msg, /valor pago insuficiente/);
+});
+
+test("pagamento mensal abaixo de R$ 19,99 não libera acesso", async () => {
+  const db = criarDbMemoria();
+  const fetchImpl = fetchPorCaminho({
+    "/v1/payments/pay-mes-baixo": {
+      id: "pay-mes-baixo",
+      status: "approved",
+      transaction_amount: 9.99,
+      currency_id: "BRL",
+      metadata: { email: EMAIL, plano: "mensal" },
+    },
+  });
+
+  const res = resFake();
+  await tratarWebhook(
+    reqWebhook({ topico: "payment", dataId: "pay-mes-baixo" }),
+    res,
+    depsBase(db, fetchImpl)
+  );
+
+  assert.equal(res.out.body, "valor-invalido");
+  assert.equal(db._docs["assinaturas/" + EMAIL], undefined);
+});
+
+test("pagamento aprovado de valor estranho, sem plano reconhecido, não libera 90 dias", async () => {
+  const db = criarDbMemoria();
+  const fetchImpl = fetchPorCaminho({
+    "/v1/payments/pay-estranho": {
+      id: "pay-estranho",
+      status: "approved",
+      transaction_amount: 5,
+      currency_id: "BRL",
+      metadata: { email: EMAIL },
+    },
+  });
+
+  const res = resFake();
+  await tratarWebhook(
+    reqWebhook({ topico: "payment", dataId: "pay-estranho" }),
+    res,
+    depsBase(db, fetchImpl)
+  );
+
+  assert.equal(res.out.body, "plano-desconhecido");
+  assert.equal(db._docs["assinaturas/" + EMAIL], undefined);
+});
+
+test("pagamento aprovado sem valor utilizável não libera 90 dias", async () => {
+  const db = criarDbMemoria();
+  const fetchImpl = fetchPorCaminho({
+    "/v1/payments/pay-sem-valor": {
+      id: "pay-sem-valor",
+      status: "approved",
+      metadata: { email: EMAIL, plano: "noventa" },
+    },
+  });
+
+  const res = resFake();
+  await tratarWebhook(
+    reqWebhook({ topico: "payment", dataId: "pay-sem-valor" }),
+    res,
+    depsBase(db, fetchImpl)
+  );
+
+  assert.equal(res.out.body, "valor-invalido");
+  assert.equal(db._docs["assinaturas/" + EMAIL], undefined);
+});
+
+test("pagamento em moeda diferente de BRL não libera acesso", async () => {
+  const db = criarDbMemoria();
+  const fetchImpl = fetchPorCaminho({
+    "/v1/payments/pay-usd": {
+      id: "pay-usd",
+      status: "approved",
+      transaction_amount: 49.99,
+      currency_id: "USD",
+      metadata: { email: EMAIL, plano: "noventa" },
+    },
+  });
+
+  const res = resFake();
+  await tratarWebhook(reqWebhook({ topico: "payment", dataId: "pay-usd" }), res, depsBase(db, fetchImpl));
+
+  assert.equal(res.out.body, "valor-invalido");
+  assert.equal(db._docs["assinaturas/" + EMAIL], undefined);
+});
+
+test("cupom que reduz o valor abaixo do plano não libera acesso", async () => {
+  const db = criarDbMemoria();
+  const pagamento = {
+    transaction_amount: 49.99,
+    coupon_amount: 10,
+  };
+  assert.equal(valorCobertoPeloPagamento(pagamento), 3999);
+
+  const fetchImpl = fetchPorCaminho({
+    "/v1/payments/pay-cupom": {
+      id: "pay-cupom",
+      status: "approved",
+      transaction_amount: 49.99,
+      coupon_amount: 10,
+      currency_id: "BRL",
+      metadata: { email: EMAIL, plano: "noventa" },
+    },
+  });
+
+  const res = resFake();
+  await tratarWebhook(
+    reqWebhook({ topico: "payment", dataId: "pay-cupom" }),
+    res,
+    depsBase(db, fetchImpl)
+  );
+
+  assert.equal(res.out.body, "valor-invalido");
+  assert.equal(db._docs["assinaturas/" + EMAIL], undefined);
+});
+
+test("valor em texto com o preço do plano ainda libera 90 dias", async () => {
+  const db = criarDbMemoria();
+  const fetchImpl = fetchPorCaminho({
+    "/v1/payments/pay-texto": {
+      id: "pay-texto",
+      status: "approved",
+      transaction_amount: "49.99",
+      currency_id: "BRL",
+      metadata: { email: EMAIL, plano: "noventa" },
+    },
+  });
+
+  const res = resFake();
+  await tratarWebhook(
+    reqWebhook({ topico: "payment", dataId: "pay-texto" }),
+    res,
+    depsBase(db, fetchImpl)
+  );
+
+  assert.equal(res.out.body, "aplicado");
+  assert.equal(db._docs["assinaturas/" + EMAIL].ativa, true);
+});
+
+test("cobrança recorrente abaixo do preço mensal não renova o acesso", async () => {
+  const db = criarDbMemoria();
+  await db.collection("assinaturas").doc(EMAIL).set({
+    ativa: true,
+    plano: "mensal",
+    liberadoEm: 1,
+    renovacaoAtiva: true,
+    expiraEm: 1,
+  });
+  await db.collection("mpReferencias").doc("sgxabc").set({ email: EMAIL, plano: "mensal" });
+
+  const fetchImpl = fetchPorCaminho({
+    "/authorized_payments/inv-baixo": {
+      id: "inv-baixo",
+      preapproval_id: "pre-ok",
+      status: "processed",
+      transaction_amount: 1,
+      currency_id: "BRL",
+      external_reference: "sgxabc",
+      payment: { id: 56, status: "approved" },
+    },
+    "/preapproval/pre-ok": {
+      id: "pre-ok",
+      status: "authorized",
+      external_reference: "sgxabc",
+      payer_email: EMAIL,
+      next_payment_date: "2027-02-20T12:00:00.000Z",
+    },
+  });
+
+  const res = resFake();
+  await tratarWebhook(
+    reqWebhook({ topico: "subscription_authorized_payment", dataId: "inv-baixo" }),
+    res,
+    depsBase(db, fetchImpl)
+  );
+
+  assert.equal(res.out.body, "valor-invalido");
+  assert.equal(db._docs["assinaturas/" + EMAIL].expiraEm, 1);
 });
 
 test("reenvio do mesmo evento é idempotente e não soma prazo", async () => {

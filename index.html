@@ -20,7 +20,37 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>sagax — Plano de 90 dias para o vestibular</title>
+<!-- Consent Mode v2: tudo denied até o aceite. Precisa vir antes de qualquer
+     tag do Google ou do TikTok — e, neste app, antes de qualquer outra coisa
+     no <head>. Nada de gtag.js ou events.js carrega daqui: só o default. -->
+<script>
+window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag("consent", "default", {
+  ad_storage: "denied",
+  analytics_storage: "denied",
+  ad_user_data: "denied",
+  ad_personalization: "denied",
+  wait_for_update: 500
+});
+</script>
+<title>sagax — Vestibulares de SP: Direito, Medicina, Economia e ITA</title>
+<meta name="description" content="Plano diário de 90 dias para Direito e Economia (FGV e Insper), Medicina SP e Engenharia ITA. 8.300+ questões comentadas. 7 dias grátis, sem cartão.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="sagax">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:url" content="https://sagaxedu.com.br/">
+<meta property="og:title" content="sagax — Vestibulares de SP: Direito, Medicina, Economia e ITA">
+<meta property="og:description" content="Plano diário de 90 dias para Direito e Economia (FGV e Insper), Medicina SP e Engenharia ITA. 8.300+ questões comentadas. 7 dias grátis, sem cartão.">
+<meta property="og:image" content="https://sagaxedu.com.br/vestibular-direito-v2/assets/og-sagax.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="sagax — plano de estudos de 90 dias">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="sagax — Vestibulares de SP: Direito, Medicina, Economia e ITA">
+<meta name="twitter:description" content="Plano diário de 90 dias para Direito e Economia (FGV e Insper), Medicina SP e Engenharia ITA. 8.300+ questões comentadas. 7 dias grátis, sem cartão.">
+<meta name="twitter:image" content="https://sagaxedu.com.br/vestibular-direito-v2/assets/og-sagax.png">
+
 <link rel="icon" type="image/png" href="vestibular-direito-v2/assets/favicon.png">
 <link rel="apple-touch-icon" href="vestibular-direito-v2/assets/logo.png">
 <!-- As fontes do redesenho são servidas DAQUI, não do Google (ver o @font-face
@@ -80,13 +110,14 @@
      é ela que manda, acima do localStorage, porque abrir um link é uma
      escolha tão explícita quanto clicar no cartão do curso. -->
 <link rel="canonical" href="https://sagaxedu.com.br/">
+<script src="vestibular-direito-v2/atribuicao.js?v=64"></script>
 <script>
 window.VD_APP_BASE = "vestibular-direito-v2/";
 window.VD_TRILHA_URL = null;
 
 try {
   var salva = localStorage.getItem("v2_trilha");
-  if (salva && /^[a-z]+$/.test(salva)) location.replace(salva + "/");
+  if (salva && /^[a-z]+$/.test(salva)) location.replace(salva + "/" + location.search + location.hash);
 } catch (e) { /* localStorage bloqueado: segue para a landing, que é o certo */ }
 </script>
 <script src="vestibular-direito-v2/marketing.js?v=64" defer></script>
@@ -167,15 +198,15 @@ try {
 
        AS AFIRMAÇÕES DESTA PÁGINA SÃO CONFERIDAS CONTRA O BANCO. O desenho
        importado do Claude Design prometia "questões reais de ENEM e dos
-       principais vestibulares" em cinco lugares. Das 8.376 questões do banco
-       central (HEAD de 18/08/2026), 2.178 carregam marca de banca real
+       principais vestibulares" em cinco lugares. Das 8.438 questões do banco
+       central (HEAD de 20/12/2026), 2.178 carregam marca de banca real
        (fgv 551, enem 456, fuvest 448, einstein 148, unesp 108, unicamp 100,
        maua 92, ita 92, insper 81, unifesp 52, santacasa 40, famema 4,
-       famerp 4, uerj 2) — as outras 6.198 são originais, escritas no estilo
+       famerp 4, uerj 2) — as outras 6.260 são originais, escritas no estilo
        das provas. A landing publica o total arredondado PARA BAIXO em
-       centena ("8.300+"), para não prometer mais do que o site serve. São 15
-       arquivos, e direitos-humanos.json (332, servido em Direito e Economia)
-       conta — pular ele dá 8.044 e já rebaixou a página para "7.700+" uma vez.
+       centena ("8.400+"), para não prometer mais do que o site serve. São 15
+       arquivos, e direitos-humanos.json conta — pular ele já rebaixou a
+       página uma vez.
        Preço e promessa anunciados obrigam, então o layout do desenho ficou
        inteiro e só o texto mudou. Ao reescrever qualquer número daqui, reconfira com:
 
@@ -220,14 +251,15 @@ try {
 
             <h1>O seu dia de estudo<br>já chega <span class="lp-ouro">pronto</span>.</h1>
 
-            <p class="lp-lide">Mais de 8.300 questões comentadas, escritas no estilo real das
-            bancas de São Paulo, na ordem certa e na medida do seu tempo. Você abre o sagax e
-            só precisa começar.</p>
+            <p class="lp-lide">8.438 questões comentadas: 2.178 vêm de provas oficiais com a
+            banca identificada, e 6.260 são autorais, escritas no estilo das provas de São Paulo.
+            Você abre o sagax e só precisa começar.</p>
 
             <div class="lp-cta-linha">
               <button type="button" class="btn btn-primary" data-ir-para-login data-cta-comecar>Começar meu plano</button>
               <a href="#como-funciona" class="lp-btn-fantasma">Ver como funciona</a>
             </div>
+            <p class="lp-cta-nota">7 dias grátis, sem cartão. Você entra com sua conta Google.</p>
 
             <!-- O preço, colado no botão: é aqui que a decisão acontece. Antes a
                  página inteira vendia o app e só falava em dinheiro depois do
@@ -240,7 +272,7 @@ try {
             <p class="lp-preco" data-preco>7 dias grátis. Depois, 90 dias por R$ 49,99 à vista — ou R$ 19,99/mês.</p>
 
             <div class="lp-provas">
-              <span>8.300+ questões comentadas</span>
+              <span>8.438 questões comentadas</span>
               <span class="lp-sep" aria-hidden="true"></span>
               <span>15 frentes de estudo</span>
               <span class="lp-sep" aria-hidden="true"></span>
@@ -414,6 +446,19 @@ try {
       </div>
     </div>
 
+    <!-- Prova social: o bloco existe para quando houver depoimento real.
+         hidden, sem placeholder visível — texto inventado aqui seria pior
+         do que silêncio. -->
+    <div class="lp-secao lp-secao-clara" id="prova-social" hidden>
+      <div class="lp-secao-dentro">
+        <div class="lp-secao-cab">
+          <span class="eyebrow">Quem já estuda</span>
+          <h2>O plano no dia a dia de quem presta</h2>
+        </div>
+        <div class="lp-prova-social" id="lp-prova-social"></div>
+      </div>
+    </div>
+
     <!-- ── Faixa de confiança ───────────────────────────────────────────── -->
     <div class="lp-faixa">
       <div class="lp-faixa-dentro">
@@ -448,7 +493,7 @@ try {
             <div class="lp-planos-regua"></div>
 
             <div class="lp-planos-lista">
-              <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.5 4.6 4.6L19.5 6.7"/></svg>8.300+ questões comentadas, uma a uma</span>
+              <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.5 4.6 4.6L19.5 6.7"/></svg>8.438 questões comentadas, uma a uma</span>
               <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.5 4.6 4.6L19.5 6.7"/></svg>Plano diário de 90 dias com revisão espaçada</span>
               <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.5 4.6 4.6L19.5 6.7"/></svg>Simulado semanal, flashcards e caderno de erros</span>
               <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.5 4.6 4.6L19.5 6.7"/></svg>Correção de dissertativa e redação por IA</span>
@@ -456,7 +501,7 @@ try {
 
             <div class="lp-planos-acao">
               <button type="button" class="btn btn-primary" data-ir-para-login data-cta-comecar>Começar 7 dias grátis</button>
-              <span class="lp-planos-nota">Sem cartão para testar</span>
+              <span class="lp-planos-nota">7 dias grátis, sem cartão. Você entra com sua conta Google.</span>
             </div>
           </div>
 
@@ -466,39 +511,24 @@ try {
               <p>Questões, trilhas, revisões e redação em um só lugar.</p>
             </div>
 
-            <div class="lp-beneficios">
-              <div class="lp-beneficio lp-beneficio-1">
-                <span class="lp-beneficio-icone">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2 2 0 0 1 6 3.5h13v17H6a2 2 0 0 0-2 2z"/><path d="M8.5 8.5h6M8.5 12h4"/></svg>
-                </span>
-                <span class="lp-beneficio-titulo">+8.300 questões comentadas</span>
-                <span class="lp-beneficio-texto">Escritas no estilo real das bancas, com resolução passo a passo.</span>
-              </div>
-
-              <div class="lp-beneficio lp-beneficio-2">
-                <span class="lp-beneficio-icone">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19c3.5 0 3.5-6 7-6s3.5-6 7-6"/><circle cx="5" cy="19" r="1.8"/><circle cx="19" cy="7" r="1.8"/></svg>
-                </span>
+            <ul class="lp-beneficios">
+              <li class="lp-beneficio">
+                <span class="lp-beneficio-titulo">8.438 questões comentadas</span>
+                <span class="lp-beneficio-texto">2.178 de provas oficiais com banca identificada e 6.260 autorais no estilo das provas, com resolução passo a passo.</span>
+              </li>
+              <li class="lp-beneficio">
                 <span class="lp-beneficio-titulo">Trilha adaptada à sua prova</span>
                 <span class="lp-beneficio-texto">O peso de cada frente sai do edital do curso que você escolheu.</span>
-              </div>
-
-              <div class="lp-beneficio lp-beneficio-3">
-                <span class="lp-beneficio-icone">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1"/><path d="M20.5 4.5V10h-5.4"/><path d="M12 8v4.3l2.8 1.7"/></svg>
-                </span>
+              </li>
+              <li class="lp-beneficio">
                 <span class="lp-beneficio-titulo">Revisão no momento certo</span>
                 <span class="lp-beneficio-texto">O que você erra volta mais vezes; o que domina sai do caminho.</span>
-              </div>
-
-              <div class="lp-beneficio lp-beneficio-4">
-                <span class="lp-beneficio-icone">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16.5 3.5 4 4L9 19H5v-4z"/><path d="m13.8 6.2 4 4"/></svg>
-                </span>
+              </li>
+              <li class="lp-beneficio">
                 <span class="lp-beneficio-titulo">Correção por IA</span>
                 <span class="lp-beneficio-texto">Dissertativas e redações comentadas critério por critério.</span>
-              </div>
-            </div>
+              </li>
+            </ul>
 
             <!-- Escrito por auth.js junto com os cartões de preço: é o valor do
                  plano dividido pelo prazo, e não um número à parte para
@@ -525,10 +555,10 @@ try {
 
           <details>
             <summary>De onde vêm as questões?</summary>
-            <p>A maior parte é escrita no estilo das provas, a partir do estudo dos cadernos reais
-            de cada banca — enunciado, distratores e nível de dificuldade seguem o padrão que
-            aquela prova cobra. Uma parte vem de provas oficiais e traz a banca identificada na
-            própria questão. Todas têm resolução comentada.</p>
+            <p>O banco tem 8.438 questões comentadas. Destas, 2.178 vêm de provas oficiais e
+            trazem a banca identificada na própria questão. As outras 6.260 são autorais,
+            escritas no estilo das provas — enunciado, distratores e nível de dificuldade
+            seguem o padrão que aquela banca cobra. Todas têm resolução comentada.</p>
           </details>
 
           <details>
@@ -561,8 +591,8 @@ try {
                  desenho; a partir do momento em que o herói diz "no estilo real
                  das bancas", ela deixa de ser letra miúda e passa a ser a
                  explicação daquela frase. -->
-            <span class="lp-rodape-nota">A maior parte dos exercícios é original, criada no estilo
-            das provas. As questões vindas de provas oficiais trazem a banca identificada.</span>
+            <span class="lp-rodape-nota">Das 8.438 questões, 2.178 vêm de provas oficiais com a
+            banca identificada. As outras 6.260 são autorais, escritas no estilo das provas.</span>
           </div>
 
           <div class="lp-rodape-colunas">
@@ -626,8 +656,9 @@ try {
       </div>
       <div class="login-form">
         <h1>Entrar</h1>
+        <p>Criar conta ou entrar leva alguns segundos. Não pedimos cartão.</p>
         <p>Entre com sua conta Google para salvar seu progresso na nuvem e continuar de onde parou
-        em qualquer aparelho.</p>
+        em qualquer aparelho. Se o navegador pedir, permita a janela de login do Google.</p>
         <button id="btn-login-google" class="btn btn-google">
           <svg class="google-icon" viewBox="0 0 18 18" aria-hidden="true">
             <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62z"/>
@@ -688,6 +719,13 @@ try {
       <p class="subtitle" id="portao-texto"></p>
       <p class="portao-conta">Você entrou como <strong id="portao-email"></strong> — o acesso é
       liberado para o e-mail usado no pagamento. Se você pagou com outro, entre com ele.</p>
+      <p class="portao-outro-email">
+        <button type="button" class="btn-link" id="btn-portao-outro-email">Paguei com outro e-mail</button>
+      </p>
+      <p class="portao-outro-email-ajuda" id="portao-outro-email-ajuda" hidden>
+        Assinaturas antigas da Cakto e pagamentos por link externo ficam no e-mail usado na compra.
+        Entre com a conta Google desse e-mail, ou responda a mensagem da compra que a gente resolve.
+      </p>
       <div id="portao-ctas" hidden></div>
       <button type="button" id="btn-portao-recheck" class="btn btn-secondary">Já paguei — verificar de novo</button>
       <button type="button" id="btn-portao-sair" class="btn btn-ghost">Entrar com outra conta</button>
@@ -1033,6 +1071,11 @@ try {
                    cancelar quando renovacaoAtiva é true — nem todo plano tem o que
                    cancelar (ver o comentário de julgar() em assinatura.js). -->
               <div id="assinatura-perfil-container"></div>
+              <div class="perfil-box" id="perfil-feedback-box">
+                <div class="perfil-box-titulo">Enviar feedback</div>
+                <div class="perfil-box-nota">Conte o que travou, o que faltou ou o que funcionou. Vai direto para quem cuida do app.</div>
+                <div id="perfil-feedback" class="q-report"></div>
+              </div>
               <div class="perfil-box perfil-box-perigo">
                 <div class="perfil-box-titulo">Zona de perigo</div>
                 <div class="perfil-box-nota">Reiniciar apaga respostas, ofensiva e score projetado desta trilha.</div>

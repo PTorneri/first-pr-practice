@@ -14,7 +14,7 @@ import {
   GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged,
 } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-auth.js";
 import {
-  collection, getDocs, query, orderBy, limit, doc, updateDoc, setDoc, writeBatch,
+  collection, getDocs, getDoc, query, orderBy, limit, doc, updateDoc, setDoc, writeBatch,
 } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js";
 
 const provider = new GoogleAuthProvider();
@@ -29,6 +29,124 @@ const TAM_LOTE = 400;
 
 let dados = null; // { relatos: [], usuarios: [], assinaturas: [] }
 let usuarioAtual = null; // quem está com o painel aberto — vai no registro de quem liberou
+
+// Contas de teste: lista no Firestore, num documento de /assinaturas que
+// só o admin escreve (a regra já restringe write a isAdmin()). Não mora
+// em users/{uid} — aquele campo seria editável pelo próprio aluno.
+// O id começa com "__" para não parecer e-mail e para sair das tabelas.
+const DOC_CONTAS_TESTE = "__sagax_contas_teste__";
+const CONTAS_TESTE_PADRAO = {
+  emails: ["john.doe@example.com"],
+  uids: ["23zmN1yaewVALBiokFwCaY11jYH3", "ccdas9leu4V8Nfpb3SfXRoBmjsG3"],
+};
+const LS_INCLUIR_TESTE = "admin_incluir_contas_teste";
+
+let contasTeste = {
+  emails: CONTAS_TESTE_PADRAO.emails.slice(),
+  uids: CONTAS_TESTE_PADRAO.uids.slice(),
+};
+let incluirContasTeste = false;
+try { incluirContasTeste = localStorage.getItem(LS_INCLUIR_TESTE) === "1"; } catch (e) {}
+
+function normalizarLista(bruto) {
+  if (!Array.isArray(bruto)) return [];
+  const vistos = new Set();
+  const out = [];
+  bruto.forEach((v) => {
+    const s = String(v || "").trim();
+    if (!s || vistos.has(s.toLowerCase())) return;
+    vistos.add(s.toLowerCase());
+    out.push(s);
+  });
+  return out;
+}
+
+function aplicarContasTeste(docData) {
+  const emails = normalizarLista(docData && docData.emails);
+  const uids = normalizarLista(docData && docData.uids);
+  contasTeste = {
+    emails: emails.length ? emails.map((e) => e.toLowerCase()) : CONTAS_TESTE_PADRAO.emails.slice(),
+    uids: uids.length ? uids : CONTAS_TESTE_PADRAO.uids.slice(),
+  };
+}
+
+function ehDocReservadoAssinatura(email) {
+  return String(email || "") === DOC_CONTAS_TESTE;
+}
+
+function ehContaTeste(uid, email) {
+  if (uid && contasTeste.uids.indexOf(uid) !== -1) return true;
+  const e = String(email || "").trim().toLowerCase();
+  return !!(e && contasTeste.emails.indexOf(e) !== -1);
+}
+
+function usuariosVisiveis() {
+  const lista = (dados && dados.usuarios) || [];
+  if (incluirContasTeste) return lista;
+  return lista.filter((u) => !ehContaTeste(u.uid, u.email));
+}
+
+function assinaturasVisiveis() {
+  const lista = ((dados && dados.assinaturas) || []).filter((a) => !ehDocReservadoAssinatura(a.email));
+  if (incluirContasTeste) return lista;
+  return lista.filter((a) => !ehContaTeste(null, a.email));
+}
+
+function htmlFiltroTeste() {
+  const n = (((dados && dados.usuarios) || []).filter((u) => ehContaTeste(u.uid, u.email)).length);
+  return `
+    <div class="admin-filtro-teste">
+      <label class="admin-filtro-teste-label">
+        <input type="checkbox" id="chk-incluir-teste" ${incluirContasTeste ? "checked" : ""}>
+        Incluir contas de teste nas métricas
+      </label>
+      <span class="admin-meta">${n} conta(s) marcada(s) ·
+        ${incluirContasTeste ? "visíveis agora" : "ocultas agora"}</span>
+      <button type="button" class="btn btn-ghost admin-btn-mini" id="btn-semear-teste">
+        Gravar as 3 contas padrão
+      </button>
+    </div>`;
+}
+
+function ligarFiltroTeste(raiz) {
+  const chk = raiz.querySelector("#chk-incluir-teste");
+  if (chk) {
+    chk.addEventListener("change", () => {
+      incluirContasTeste = chk.checked;
+      try { localStorage.setItem(LS_INCLUIR_TESTE, incluirContasTeste ? "1" : "0"); } catch (e) {}
+      redesenharMetricas();
+    });
+  }
+  const btn = raiz.querySelector("#btn-semear-teste");
+  if (btn) btn.addEventListener("click", () => semearContasTeste(btn));
+}
+
+function redesenharMetricas() {
+  renderAssinaturas();
+  renderUso();
+  renderFrentes();
+  renderQuestoes();
+}
+
+async function semearContasTeste(btn) {
+  const rotulo = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Gravando…";
+  try {
+    await setDoc(doc(db, "assinaturas", DOC_CONTAS_TESTE), {
+      emails: CONTAS_TESTE_PADRAO.emails.slice(),
+      uids: CONTAS_TESTE_PADRAO.uids.slice(),
+      tipo: "config-contas-teste",
+      atualizadoEm: Date.now(),
+    }, { merge: true });
+    aplicarContasTeste(CONTAS_TESTE_PADRAO);
+    redesenharMetricas();
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = rotulo;
+    alert("Não consegui gravar as contas de teste: " + (err.code || err.message));
+  }
+}
 
 // ---------- Utilidades ----------
 
@@ -183,6 +301,13 @@ async function carregar() {
     assinaturasErro = err.code || err.message;
   }
 
+  try {
+    const cfg = await getDoc(doc(db, "assinaturas", DOC_CONTAS_TESTE));
+    aplicarContasTeste(cfg.exists() ? cfg.data() : null);
+  } catch (err) {
+    aplicarContasTeste(null);
+  }
+
   return { usuarios, relatos, assinaturas, assinaturasErro };
 }
 
@@ -194,6 +319,7 @@ const ROTULO_TIPO = {
   alternativas: "Problema nas alternativas",
   escrita: "Erro de escrita",
   outro: "Outro",
+  geral: "Feedback geral",
 };
 
 function renderRelatos() {
@@ -211,25 +337,28 @@ function renderRelatos() {
 
   const pendentes = lista.filter((r) => !r.resolvido).length;
   const cards = lista.map((r) => {
-    const g = gabaritoDe(r.subtopicId, r.questionId);
+    const geral = r.tipo === "geral";
+    const g = geral ? null : gabaritoDe(r.subtopicId, r.questionId);
     const gabarito = (r.gabaritoDoApp || (g && g.resposta) || "?").toUpperCase();
     const resposta = r.respostaDaPessoa ? r.respostaDaPessoa.toUpperCase() : "não respondeu";
     const discordou = r.respostaDaPessoa && r.respostaDaPessoa !== (r.gabaritoDoApp || "");
+    const contexto = geral
+      ? `${esc(r.tela || r.origem || "perfil")}`
+      : `${esc(nomeDaFrente(r.subtopicId))} · ${esc(r.questionId || "?")}${r.dia != null ? " · dia " + esc(r.dia) : ""}`;
 
     return `
       <div class="card admin-relato ${r.resolvido ? "resolvido" : ""}" data-id="${esc(r.id)}">
         <div class="admin-relato-topo">
           <span class="admin-tag admin-tag-${esc(r.tipo)}">${esc(ROTULO_TIPO[r.tipo] || r.tipo)}</span>
-          <span class="admin-meta">${esc(nomeDaFrente(r.subtopicId))} · ${esc(r.questionId || "?")}
-            ${r.dia != null ? " · dia " + esc(r.dia) : ""}</span>
+          <span class="admin-meta">${contexto}</span>
           <span class="admin-data">${esc(dataHora(r.createdAt))}</span>
         </div>
         ${r.comentario ? `<p class="admin-comentario">“${esc(r.comentario)}”</p>` : ""}
-        <p class="admin-enunciado">${esc(r.enunciado || "(enunciado não registrado)")}</p>
+        ${geral ? "" : `<p class="admin-enunciado">${esc(r.enunciado || "(enunciado não registrado)")}</p>
         <div class="admin-respostas">
           <span class="admin-pill">Gabarito do app: <strong>${esc(gabarito)}</strong></span>
           <span class="admin-pill ${discordou ? "divergente" : ""}">Respondeu: <strong>${esc(resposta)}</strong></span>
-        </div>
+        </div>`}
         <div class="admin-relato-acoes">
           <button class="btn btn-ghost admin-btn-resolver">
             ${r.resolvido ? "Reabrir" : "Marcar como resolvido"}
@@ -270,7 +399,7 @@ async function alternarResolvido(el) {
 // ---------- Aba: uso ----------
 
 function renderUso() {
-  const usuarios = dados.usuarios;
+  const usuarios = usuariosVisiveis();
   const hoje = hojeISO();
   const limite7 = deslocaISO(hoje, -6);
 
@@ -318,6 +447,7 @@ function renderUso() {
 
   $("tab-uso").innerHTML = `
     <h2>Uso</h2>
+    ${htmlFiltroTeste()}
     <div class="admin-nums">
       ${cartao("Contas criadas", usuarios.length)}
       ${cartao("Estudaram hoje", ativosHoje)}
@@ -346,13 +476,14 @@ function renderUso() {
         </tbody>
       </table>
     </div>`;
+  ligarFiltroTeste($("tab-uso"));
 }
 
 // ---------- Aba: frentes ----------
 
 function renderFrentes() {
   const agregado = {};
-  dados.usuarios.forEach((u) => {
+  usuariosVisiveis().forEach((u) => {
     const topic = somarDe(u, "vd_topicState");
     Object.keys(topic).forEach((sub) => {
       if (!agregado[sub]) agregado[sub] = { answered: 0, correct: 0, contas: 0 };
@@ -372,14 +503,16 @@ function renderFrentes() {
   }).filter((l) => l.answered > 0).sort((a, b) => a.acerto - b.acerto);
 
   if (!linhas.length) {
-    $("tab-frentes").innerHTML = `<div class="card admin-vazio"><h3>Sem dados ainda</h3>
+    $("tab-frentes").innerHTML = `${htmlFiltroTeste()}<div class="card admin-vazio"><h3>Sem dados ainda</h3>
       <p class="lesson-desc">Assim que houver questões respondidas, o acerto médio de cada
       frente aparece aqui — da mais difícil para a mais fácil.</p></div>`;
+    ligarFiltroTeste($("tab-frentes"));
     return;
   }
 
   $("tab-frentes").innerHTML = `
     <h2>Desempenho por frente</h2>
+    ${htmlFiltroTeste()}
     <p class="hint">Somando todas as contas, da frente com menor acerto para a maior.
     Acerto baixo demais pode ser conteúdo difícil — ou questão com problema.</p>
     ${linhas.map((l) => `
@@ -396,6 +529,7 @@ function renderFrentes() {
         <div class="admin-barra"><div class="admin-barra-fill ${l.acerto < 50 ? "ruim" : l.acerto < 70 ? "medio" : "bom"}"
           style="width:${Math.round(l.acerto)}%"></div></div>
       </div>`).join("")}`;
+  ligarFiltroTeste($("tab-frentes"));
 }
 
 // ---------- Aba: questões mais erradas ----------
@@ -403,7 +537,7 @@ function renderFrentes() {
 function renderQuestoes() {
   // Cruza a resposta de cada conta com o gabarito do banco.
   const porQuestao = {};
-  dados.usuarios.forEach((u) => {
+  usuariosVisiveis().forEach((u) => {
     // União entre trilhas: se a mesma questão foi respondida em duas, vale a
     // última encontrada. Não é decisão fina — o banco é o mesmo e a taxa de
     // erro agregada não muda de forma relevante por causa disso.
@@ -436,14 +570,16 @@ function renderQuestoes() {
     .slice(0, 50);
 
   if (!linhas.length) {
-    $("tab-questoes").innerHTML = `<div class="card admin-vazio"><h3>Sem erros registrados</h3>
+    $("tab-questoes").innerHTML = `${htmlFiltroTeste()}<div class="card admin-vazio"><h3>Sem erros registrados</h3>
       <p class="lesson-desc">Quando houver respostas erradas, as questões com maior taxa de erro
       aparecem aqui. Cruzadas com os relatos, apontam candidatas a gabarito errado.</p></div>`;
+    ligarFiltroTeste($("tab-questoes"));
     return;
   }
 
   $("tab-questoes").innerHTML = `
     <h2>Questões mais erradas</h2>
+    ${htmlFiltroTeste()}
     <p class="hint">Top ${linhas.length}, por taxa de erro. A marca <span class="admin-flag">relatada</span>
     indica que alguém também reportou problema nela — é o sinal mais forte de gabarito errado.</p>
     ${linhas.map((l) => {
@@ -464,6 +600,7 @@ function renderQuestoes() {
           </div>
         </div>`;
     }).join("")}`;
+  ligarFiltroTeste($("tab-questoes"));
 }
 
 // ---------- Aba: assinaturas ----------
@@ -558,11 +695,11 @@ function estadoDoTeste(u) {
 // pagou. Devolve também quantas contas não têm carimbo — é o que separa
 // "ninguém está no teste" de "ainda não sei quem está".
 function contasNoTeste() {
-  const porEmail = new Map((dados.assinaturas || []).map((a) => [a.email, a]));
+  const porEmail = new Map(assinaturasVisiveis().map((a) => [a.email, a]));
   const linhas = [];
   let semCarimbo = 0;
 
-  (dados.usuarios || []).forEach((u) => {
+  usuariosVisiveis().forEach((u) => {
     const teste = estadoDoTeste(u);
     if (!teste) { semCarimbo++; return; }
     if (!teste.dentro) return;
@@ -654,13 +791,14 @@ function secaoTeste(resumo, semAcoes) {
 
 function renderAssinaturas() {
   const alvo = $("tab-assinaturas");
-  const lista = (dados.assinaturas || []).slice();
+  const lista = assinaturasVisiveis();
 
   // Sem a regra publicada não há o que listar nem como escrever. Falar disso
   // primeiro, com o caminho exato, evita a leitura de que "o painel quebrou".
   if (dados.assinaturasErro) {
     alvo.innerHTML = `
       <h2>Assinaturas</h2>
+      ${htmlFiltroTeste()}
       <div class="card admin-vazio">
         <h3>A regra de <code>/assinaturas</code> ainda não está publicada</h3>
         <p class="lesson-desc">O Firestore recusou a leitura com
@@ -673,6 +811,7 @@ function renderAssinaturas() {
       </div>
 
       ${secaoTeste(contasNoTeste(), true)}`;
+    ligarFiltroTeste(alvo);
     return;
   }
 
@@ -723,11 +862,12 @@ function renderAssinaturas() {
     </tr>`;
   }).join("");
 
-  const contas = dados.usuarios.length;
+  const contas = usuariosVisiveis().length;
   const resumoTeste = contasNoTeste();
 
   alvo.innerHTML = `
     <h2>Assinaturas</h2>
+    ${htmlFiltroTeste()}
     <p class="hint">Quem tem documento aqui entra no app; quem não tem e já passou dos
     ${TESTE_DIAS} dias de teste, vê a tela de assinatura. As duas portas aparecem nesta aba:
     embaixo, quem paga; logo acima, quem ainda está experimentando.</p>
@@ -784,6 +924,7 @@ function renderAssinaturas() {
       <p class="lesson-desc">Cadastre o primeiro e-mail acima e ele aparece aqui.</p>
     </div>`}`;
 
+  ligarFiltroTeste(alvo);
   $("btn-liberar").addEventListener("click", liberar);
   alvo.querySelectorAll("tbody tr").forEach((tr) => {
     tr.querySelectorAll("[data-acao]").forEach((btn) => {

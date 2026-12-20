@@ -22,8 +22,12 @@ async function report(payload) {
   const user = window.VD_AUTH && window.VD_AUTH.user;
   if (!user) throw new Error("sem-usuario");
 
-  const chave = payload.subtopicId + "::" + payload.questionId + "::" + payload.tipo;
-  if (enviados.has(chave)) return { jaEnviado: true };
+  // Relato de questão continua único por sessão. Feedback geral pode
+  // sair mais de uma vez: cada envio é um recado novo, não o mesmo bug.
+  const chave = payload.tipo === "geral"
+    ? null
+    : payload.subtopicId + "::" + payload.questionId + "::" + payload.tipo;
+  if (chave && enviados.has(chave)) return { jaEnviado: true };
 
   await addDoc(collection(db, "feedback"), {
     uid: user.uid,
@@ -32,6 +36,8 @@ async function report(payload) {
     dia: payload.dia == null ? null : payload.dia,
     tipo: payload.tipo,
     comentario: (payload.comentario || "").slice(0, 1000),
+    tela: payload.tela || null,
+    origem: payload.origem || null,
     // Contexto pra você conseguir julgar o relato sem abrir o app:
     enunciado: (payload.enunciado || "").slice(0, 300),
     gabaritoDoApp: payload.gabaritoDoApp || null,
@@ -40,7 +46,7 @@ async function report(payload) {
     app: "v2",
   });
 
-  enviados.add(chave);
+  if (chave) enviados.add(chave);
   return { jaEnviado: false };
 }
 

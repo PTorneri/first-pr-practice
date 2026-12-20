@@ -15,6 +15,7 @@
 // Na ativação a ordem é: metadata, referência gravada, hex, payer.
 
 const crypto = require("crypto");
+const tiktok = require("./tiktok");
 
 const MP_API = "https://api.mercadopago.com";
 const APP_URL = "https://sagaxedu.com.br/";
@@ -64,6 +65,92 @@ function paraMillisISO(v) {
   if (!v) return 0;
   const t = Date.parse(v);
   return isNaN(t) ? 0 : t;
+}
+
+const MAX_ATRIB = 512;
+const CAMPOS_UTM = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"];
+
+function sanitizarTexto(valor, max) {
+  if (valor == null) return "";
+  const s = String(valor).trim();
+  if (!s) return "";
+  const teto = max || MAX_ATRIB;
+  return s.length > teto ? s.slice(0, teto) : s;
+}
+
+function sanitizarTtclid(valor) {
+  const s = sanitizarTexto(valor);
+  if (!s || !/^[A-Za-z0-9._-]+$/.test(s)) return "";
+  return s;
+}
+
+function sanitizarToque(bruto) {
+  if (!bruto || typeof bruto !== "object") return null;
+  const out = {};
+  const ttclid = sanitizarTtclid(bruto.ttclid);
+  if (ttclid) out.ttclid = ttclid;
+  CAMPOS_UTM.forEach((campo) => {
+    const v = sanitizarTexto(bruto[campo]);
+    if (v) out[campo] = v;
+  });
+  const landing = sanitizarTexto(bruto.landing);
+  if (landing) out.landing = landing;
+  const referrer = sanitizarTexto(bruto.referrer);
+  if (referrer) out.referrer = referrer;
+  const em = Number(bruto.em);
+  if (em && !isNaN(em)) out.em = em;
+  return Object.keys(out).length ? out : null;
+}
+
+function sanitizarAtribuicao(bruto) {
+  if (!bruto || typeof bruto !== "object") return null;
+  const out = {};
+  const primeiro = sanitizarToque(bruto.primeiroToque);
+  const ultimo = sanitizarToque(bruto.ultimoToque);
+  if (primeiro) out.primeiroToque = primeiro;
+  if (ultimo) out.ultimoToque = ultimo;
+  const ttp = sanitizarTexto(bruto.ttp);
+  if (ttp) out.ttp = ttp;
+  const consent = sanitizarTexto(bruto.consentAds, 16);
+  if (consent === "sim" || consent === "nao") out.consentAds = consent;
+  const pagina = sanitizarTexto(bruto.pagina);
+  if (pagina) out.pagina = pagina;
+  return Object.keys(out).length ? out : null;
+}
+
+function ipDoPedido(req) {
+  const xf = req && req.headers && (req.headers["x-forwarded-for"] || req.headers["X-Forwarded-For"]);
+  if (xf) {
+    const primeiro = String(xf).split(",")[0].trim();
+    if (primeiro) return sanitizarTexto(primeiro, 64);
+  }
+  if (req && req.ip) return sanitizarTexto(req.ip, 64);
+  return "";
+}
+
+function userAgentDoPedido(req) {
+  const ua = req && req.headers && (req.headers["user-agent"] || req.headers["User-Agent"]);
+  return sanitizarTexto(ua, MAX_ATRIB);
+}
+
+function ehIpnLegado(req) {
+  const q = (req && req.query) || {};
+  const topic = String(q.topic || "").trim();
+  const id = q.id;
+  const headers = (req && req.headers) || {};
+  const temV2 = !!(headers["x-signature"] || headers["x-request-id"]);
+  if (temV2) return false;
+  if (!id) return false;
+  return topic === "merchant_order" || topic === "payment";
+}
+
+function utmDeToque(toque) {
+  if (!toque) return null;
+  const utm = {};
+  CAMPOS_UTM.forEach((campo) => {
+    if (toque[campo]) utm[campo] = toque[campo];
+  });
+  return Object.keys(utm).length ? utm : null;
 }
 
 function origemPermitida(origem) {
@@ -248,6 +335,45 @@ async function resolverEmail({ db, metadata, externalReference, payerEmail }) {
   return normalizarEmail(payerEmail);
 }
 
+async function lerReferencia(db, id) {
+  if (!db || !id) return null;
+  const snap = await db.collection("mpReferencias").doc(String(id)).get();
+  return snap.exists ? snap.data() : null;
+}
+
+async function resolverAtribuicao({
+  db,
+  externalReference,
+  preapprovalId,
+  preferenceId,
+  uid,
+}) {
+  const ordem = [externalReference, preapprovalId, preferenceId];
+  for (let i = 0; i < ordem.length; i++) {
+    const ref = await lerReferencia(db, ordem[i]);
+    if (ref && (ref.atribuicao || ref.ip || ref.userAgent || ref.uid)) {
+      const attr = Object.assign({}, ref.atribuicao || {});
+      if (ref.uid) attr.uid = ref.uid;
+      if (ref.ip) attr.ip = ref.ip;
+      if (ref.userAgent) attr.userAgent = ref.userAgent;
+      if (attr.ttp) attr.ttp = attr.ttp;
+      if (ref.atribuicao && ref.atribuicao.ttp) attr.ttp = ref.atribuicao.ttp;
+      if (ref.atribuicao && ref.atribuicao.consentAds) attr.consentAds = ref.atribuicao.consentAds;
+      return attr;
+    }
+  }
+  if (db && uid) {
+    const snap = await db.collection("users").doc(String(uid)).get();
+    if (snap.exists && snap.data() && snap.data().atribuicao) {
+      const remoto = snap.data().atribuicao;
+      const attr = Object.assign({}, remoto);
+      attr.uid = uid;
+      return attr;
+    }
+  }
+  return uid ? { uid: uid } : {};
+}
+
 function planoDoPagamento(pagamento) {
   const meta = (pagamento && pagamento.metadata) || {};
   if (meta.plano === "mensal" || meta.plano === "noventa") return meta.plano;
@@ -358,6 +484,18 @@ async function gravarReferencia(db, id, dados) {
   await db.collection("mpReferencias").doc(String(id)).set(dados, { merge: true });
 }
 
+function conversaoIdDaAcao({ acao, transacao, assinaturaId, email, primeira }) {
+  if (acao === "liberar" && transacao) return "mp:pay:" + String(transacao);
+  if (acao === "assinatura-cobranca" && primeira && assinaturaId) {
+    return "mp:sub:" + String(assinaturaId) + ":primeira";
+  }
+  if (acao === "assinatura-cobranca" && transacao) {
+    return "mp:sub:" + String(assinaturaId || transacao) + ":" + String(transacao);
+  }
+  if (email) return "email:" + tiktok.hashEmail(email);
+  return transacao ? String(transacao) : null;
+}
+
 async function aplicarAcao({
   db,
   acao,
@@ -370,9 +508,11 @@ async function aplicarAcao({
   expiraEmAssinatura,
   assinaturaId,
   agora,
+  atribuicao,
 }) {
   const t = agora || Date.now();
   const chaveEvento = transacao ? "mp:" + String(transacao) + ":" + evento : null;
+  const attr = atribuicao || {};
 
   return db.runTransaction(async (tx) => {
     const marcaRef = chaveEvento
@@ -387,19 +527,60 @@ async function aplicarAcao({
     const atual = await tx.get(assinaturaRef);
     const dados = atual.exists ? atual.data() : {};
 
+    const pagouAntes =
+      Boolean(dados.primeiraCompraPagaEm) ||
+      (Boolean(dados.liberadoEm) && /^webhook:/.test(String(dados.liberadoPor || "")));
+    const ehPagamento = acao === "liberar" || acao === "assinatura-cobranca";
+    let primeira = ehPagamento && !pagouAntes;
+    let tipoConversao = null;
+    if (ehPagamento) {
+      if (primeira) tipoConversao = "primeira";
+      else if (acao === "assinatura-cobranca") tipoConversao = "renovacao";
+      else tipoConversao = "recompra";
+    }
+
+    const conversaoId = ehPagamento
+      ? conversaoIdDaAcao({
+          acao: acao,
+          transacao: transacao,
+          assinaturaId: assinaturaId,
+          email: email,
+          primeira: primeira,
+        })
+      : null;
+
+    let convRef = null;
+    if (primeira && conversaoId) {
+      convRef = db.collection("tiktokConversoes").doc(conversaoId);
+      const conv = await tx.get(convRef);
+      if (conv.exists) {
+        primeira = false;
+        tipoConversao = acao === "assinatura-cobranca" ? "renovacao" : "recompra";
+      }
+    }
+
+    const camposPagamento = {};
+    if (ehPagamento && primeira) {
+      camposPagamento.primeiraCompraPagaEm = t;
+      camposPagamento.primeiraCompraPagaTransacao = transacao || null;
+    }
+
     if (acao === "liberar") {
       const viva =
         dados.ativa === true && (!dados.expiraEm || dados.expiraEm > t);
       tx.set(
         assinaturaRef,
-        {
-          ativa: true,
-          plano: PLANO_NOVENTA.dias + " dias",
-          expiraEm: novaValidade(PLANO_NOVENTA.dias, viva ? dados.expiraEm : 0, t),
-          liberadoEm: t,
-          liberadoPor: "webhook:mercadopago",
-          ultimaTransacao: transacao || null,
-        },
+        Object.assign(
+          {
+            ativa: true,
+            plano: PLANO_NOVENTA.dias + " dias",
+            expiraEm: novaValidade(PLANO_NOVENTA.dias, viva ? dados.expiraEm : 0, t),
+            liberadoEm: t,
+            liberadoPor: "webhook:mercadopago",
+            ultimaTransacao: transacao || null,
+          },
+          camposPagamento
+        ),
         { merge: true }
       );
     } else if (acao === "assinatura-cobranca") {
@@ -408,16 +589,19 @@ async function aplicarAcao({
         GRACA_RENOVACAO_MS;
       tx.set(
         assinaturaRef,
-        {
-          ativa: true,
-          plano: "mensal",
-          expiraEm: expiraEm,
-          renovacaoAtiva: true,
-          assinaturaId: assinaturaId || null,
-          liberadoEm: t,
-          liberadoPor: "webhook:mercadopago:" + evento,
-          ultimaTransacao: transacao || null,
-        },
+        Object.assign(
+          {
+            ativa: true,
+            plano: "mensal",
+            expiraEm: expiraEm,
+            renovacaoAtiva: true,
+            assinaturaId: assinaturaId || null,
+            liberadoEm: t,
+            liberadoPor: "webhook:mercadopago:" + evento,
+            ultimaTransacao: transacao || null,
+          },
+          camposPagamento
+        ),
         { merge: true }
       );
     } else if (acao === "assinatura-cancelada") {
@@ -442,8 +626,17 @@ async function aplicarAcao({
       );
     }
 
+    if (primeira && convRef) {
+      tx.set(convRef, {
+        em: t,
+        transacao: transacao || null,
+        acao: acao,
+      });
+    }
+
     if (marcaRef) {
-      tx.set(marcaRef, {
+      const ultimo = attr.ultimoToque || attr.primeiroToque || {};
+      const marca = {
         evento: evento,
         email: email,
         transacao: transacao,
@@ -451,9 +644,21 @@ async function aplicarAcao({
         acao: acao,
         valor: typeof valor === "number" ? valor : null,
         moeda: "BRL",
-        primeiraCompra: !dados.liberadoEm,
+        primeiraCompra: primeira,
+        tipoConversao: tipoConversao,
+        conversaoId: conversaoId,
         oferta: oferta || plano || null,
-      });
+        assinaturaId: assinaturaId || null,
+      };
+      if (attr.uid) marca.uid = attr.uid;
+      if (attr.consentAds) marca.consentAds = attr.consentAds;
+      if (attr.ttp) marca.ttp = attr.ttp;
+      if (attr.ip) marca.ip = attr.ip;
+      if (attr.userAgent) marca.userAgent = attr.userAgent;
+      if (ultimo.ttclid) marca.ttclid = ultimo.ttclid;
+      const utm = utmDeToque(ultimo);
+      if (utm) marca.utm = utm;
+      tx.set(marcaRef, marca);
     }
     return "aplicado";
   });
@@ -467,7 +672,7 @@ function expiracaoDaAssinatura(preapproval, agora) {
 
 // ---------- Checkout ----------
 
-async function criarCheckoutNoventa({ email, uid, token, db, fetchImpl }) {
+async function criarCheckoutNoventa({ email, uid, token, db, fetchImpl, atribuicao, ip, userAgent }) {
   const externalReference = referenciaDoCheckoutPro(email);
   const corpo = {
     items: [
@@ -505,20 +710,20 @@ async function criarCheckoutNoventa({ email, uid, token, db, fetchImpl }) {
     throw erro;
   }
 
-  await gravarReferencia(db, externalReference, {
+  const registro = {
     email: email,
     plano: "noventa",
     uid: uid || null,
     preferenceId: r.json.id || null,
     criadoEm: Date.now(),
-  });
+    checkoutEm: Date.now(),
+  };
+  if (atribuicao) registro.atribuicao = atribuicao;
+  if (ip) registro.ip = ip;
+  if (userAgent) registro.userAgent = userAgent;
+  await gravarReferencia(db, externalReference, registro);
   if (r.json.id) {
-    await gravarReferencia(db, r.json.id, {
-      email: email,
-      plano: "noventa",
-      uid: uid || null,
-      criadoEm: Date.now(),
-    });
+    await gravarReferencia(db, r.json.id, registro);
   }
 
   return {
@@ -535,6 +740,9 @@ async function criarCheckoutMensal({
   db,
   fetchImpl,
   planId,
+  atribuicao,
+  ip,
+  userAgent,
 }) {
   const externalReference = novaReferenciaOpaca();
   const corpo = {
@@ -574,7 +782,11 @@ async function criarCheckoutMensal({
     planId: planId || null,
     preapprovalId: r.json.id || null,
     criadoEm: Date.now(),
+    checkoutEm: Date.now(),
   };
+  if (atribuicao) registro.atribuicao = atribuicao;
+  if (ip) registro.ip = ip;
+  if (userAgent) registro.userAgent = userAgent;
   await gravarReferencia(db, externalReference, registro);
   if (r.json.id) await gravarReferencia(db, r.json.id, registro);
 
@@ -639,6 +851,10 @@ async function tratarCheckout(req, res, deps) {
     return;
   }
 
+  const atribuicao = sanitizarAtribuicao(req.body && req.body.atribuicao);
+  const ip = ipDoPedido(req);
+  const userAgent = userAgentDoPedido(req);
+
   try {
     const resultado =
       plano === "noventa"
@@ -648,6 +864,9 @@ async function tratarCheckout(req, res, deps) {
             token: accessToken,
             db: deps.db,
             fetchImpl: deps.fetchImpl,
+            atribuicao: atribuicao,
+            ip: ip,
+            userAgent: userAgent,
           })
         : await criarCheckoutMensal({
             email: email,
@@ -656,6 +875,9 @@ async function tratarCheckout(req, res, deps) {
             db: deps.db,
             fetchImpl: deps.fetchImpl,
             planId: deps.getPlanId ? deps.getPlanId() : "",
+            atribuicao: atribuicao,
+            ip: ip,
+            userAgent: userAgent,
           });
     res.status(200).json({
       init_point: resultado.init_point,
@@ -674,7 +896,7 @@ async function tratarCheckout(req, res, deps) {
 
 // ---------- Webhook ----------
 
-async function processarPagamento({ pagamento, db, token, fetchImpl, agora, logger }) {
+async function processarPagamento({ pagamento, db, token, fetchImpl, agora, logger, atribuicao }) {
   const status = pagamento && pagamento.status;
   const email = await resolverEmail({
     db: db,
@@ -763,6 +985,7 @@ async function processarPagamento({ pagamento, db, token, fetchImpl, agora, logg
         expiraEmAssinatura: expira,
         assinaturaId: assinaturaId,
         agora: agora,
+        atribuicao: atribuicao,
       });
       return { resultado: resultado, acao: "assinatura-cobranca", email: email };
     }
@@ -777,6 +1000,7 @@ async function processarPagamento({ pagamento, db, token, fetchImpl, agora, logg
       oferta: PLANO_NOVENTA.oferta,
       plano: "noventa",
       agora: agora,
+      atribuicao: atribuicao,
     });
     return { resultado: resultado, acao: "liberar", email: email };
   }
@@ -791,6 +1015,7 @@ async function processarPagamento({ pagamento, db, token, fetchImpl, agora, logg
       valor: isNaN(valor) ? null : valor,
       oferta: oferta,
       agora: agora,
+      atribuicao: atribuicao,
     });
     return { resultado: resultado, acao: "revogar", email: email };
   }
@@ -798,7 +1023,7 @@ async function processarPagamento({ pagamento, db, token, fetchImpl, agora, logg
   return { resultado: "ignorado", acao: null, email: email };
 }
 
-async function processarPreapproval({ preapproval, db, agora, logger }) {
+async function processarPreapproval({ preapproval, db, agora, logger, atribuicao }) {
   const email = await resolverEmail({
     db: db,
     metadata: preapproval.metadata,
@@ -841,6 +1066,7 @@ async function processarPreapproval({ preapproval, db, agora, logger }) {
       expiraEmAssinatura: expiracaoDaAssinatura(preapproval, agora),
       assinaturaId: preapproval.id,
       agora: agora,
+      atribuicao: atribuicao,
     });
     return { resultado: resultado, acao: "assinatura-cobranca", email: email };
   }
@@ -855,6 +1081,7 @@ async function processarPreapproval({ preapproval, db, agora, logger }) {
       valor: null,
       oferta: PLANO_MENSAL.oferta,
       agora: agora,
+      atribuicao: atribuicao,
     });
     return { resultado: resultado, acao: "assinatura-cancelada", email: email };
   }
@@ -869,6 +1096,7 @@ async function processarCobrancaAssinatura({
   fetchImpl,
   agora,
   logger,
+  atribuicao,
 }) {
   let preapproval = null;
   if (cobranca.preapproval_id) {
@@ -925,6 +1153,7 @@ async function processarCobrancaAssinatura({
       expiraEmAssinatura: expiracaoDaAssinatura(preapproval, agora),
       assinaturaId: cobranca.preapproval_id || (preapproval && preapproval.id),
       agora: agora,
+      atribuicao: atribuicao,
     });
     return { resultado: resultado, acao: "assinatura-cobranca", email: email };
   }
@@ -939,6 +1168,7 @@ async function processarCobrancaAssinatura({
       valor: isNaN(valor) ? null : valor,
       oferta: PLANO_MENSAL.oferta,
       agora: agora,
+      atribuicao: atribuicao,
     });
     return { resultado: resultado, acao: "revogar", email: email };
   }
@@ -947,6 +1177,16 @@ async function processarCobrancaAssinatura({
 }
 
 async function tratarWebhook(req, res, deps) {
+  if (ehIpnLegado(req)) {
+    if (deps.logger) {
+      deps.logger.info("[mp] ipn legado ignorado", {
+        topico: (req.query && req.query.topic) || null,
+      });
+    }
+    res.status(200).json({ ok: true, ignorado: "ipn_legado" });
+    return;
+  }
+
   if (req.method !== "POST") {
     res.status(200).send("ok");
     return;
@@ -1000,6 +1240,19 @@ async function tratarWebhook(req, res, deps) {
   }
 
   try {
+    const recursoJson = recurso.json || {};
+    const atribuicao = await resolverAtribuicao({
+      db: deps.db,
+      externalReference: recursoJson.external_reference,
+      preapprovalId: recursoJson.preapproval_id || recursoJson.id,
+      preferenceId:
+        (recursoJson.metadata && recursoJson.metadata.preference_id) ||
+        recursoJson.preference_id,
+      uid:
+        (recursoJson.metadata && recursoJson.metadata.uid) ||
+        null,
+    });
+
     let saida;
     if (topico === "payment") {
       saida = await processarPagamento({
@@ -1009,6 +1262,7 @@ async function tratarWebhook(req, res, deps) {
         fetchImpl: deps.fetchImpl,
         agora: deps.agora,
         logger: deps.logger,
+        atribuicao: atribuicao,
       });
     } else if (topico === "subscription_preapproval") {
       saida = await processarPreapproval({
@@ -1016,6 +1270,7 @@ async function tratarWebhook(req, res, deps) {
         db: deps.db,
         agora: deps.agora,
         logger: deps.logger,
+        atribuicao: atribuicao,
       });
     } else {
       saida = await processarCobrancaAssinatura({
@@ -1025,6 +1280,7 @@ async function tratarWebhook(req, res, deps) {
         fetchImpl: deps.fetchImpl,
         agora: deps.agora,
         logger: deps.logger,
+        atribuicao: atribuicao,
       });
     }
 
@@ -1076,4 +1332,8 @@ module.exports = {
   criarCheckoutMensal,
   aplicarAcao,
   buscarRecurso,
+  sanitizarAtribuicao,
+  ehIpnLegado,
+  resolverAtribuicao,
+  conversaoIdDaAcao,
 };

@@ -188,7 +188,8 @@ test("enviar faz POST no endpoint com o cabeçalho Access-Token", async () => {
   assert.equal(recebido.opcoes.headers["Content-Type"], "application/json");
   assert.deepEqual(JSON.parse(recebido.opcoes.body), corpo);
   assert.equal(r.ok, true);
-  assert.equal(r.status, 200);
+  assert.equal(r.http, 200);
+  assert.equal(r.code, 0);
 });
 
 test("enviar devolve ok:false quando a API recusa, sem lançar", async () => {
@@ -231,4 +232,175 @@ test("montarCorpo só inclui test_event_code quando pedido", () => {
   // o caminho real.
   const { test_event_code, ...semCodigo } = teste;
   assert.deepEqual(semCodigo, normal);
+});
+
+test("montarCorpo envia ttclid/ttp/ip/user_agent só com consentimento", () => {
+  const com = montarCorpo({
+    email: "a@b.com",
+    uid: "uid-1",
+    transacao: "t",
+    conversaoId: "mp:pay:t",
+    valor: 49.99,
+    moeda: "BRL",
+    em: 1755561600000,
+    ttclid: "click-1",
+    ttp: "ttp-1",
+    ip: "198.51.100.7",
+    userAgent: "FixtureAgent/1.0",
+    consentAds: "sim",
+  });
+  assert.equal(com.data[0].event_id, "mp:pay:t");
+  assert.equal(com.data[0].user.ttclid, "click-1");
+  assert.equal(com.data[0].user.ttp, "ttp-1");
+  assert.equal(com.data[0].user.ip, "198.51.100.7");
+  assert.equal(com.data[0].user.user_agent, "FixtureAgent/1.0");
+  assert.equal(com.data[0].user.external_id.length, 64);
+
+  const sem = montarCorpo({
+    email: "a@b.com",
+    uid: "uid-1",
+    transacao: "t",
+    em: 1755561600000,
+    ttclid: "click-1",
+    ttp: "ttp-1",
+    ip: "198.51.100.7",
+    userAgent: "FixtureAgent/1.0",
+    consentAds: "nao",
+  });
+  assert.equal(sem.data[0].user.ttclid, undefined);
+  assert.equal(sem.data[0].user.ttp, undefined);
+  assert.equal(sem.data[0].user.ip, undefined);
+  assert.equal(sem.data[0].user.user_agent, undefined);
+  assert.ok(sem.data[0].user.email);
+  assert.ok(sem.data[0].user.external_id);
+});
+
+test("HTTP 200 com code !== 0 não é sucesso", async () => {
+  const falso = async () => ({
+    ok: true,
+    status: 200,
+    text: async () => '{"code":40001,"message":"invalid"}',
+  });
+  const r = await enviar({ data: [] }, "t", falso);
+  assert.equal(r.ok, false);
+  assert.equal(r.http, 200);
+  assert.equal(r.code, 40001);
+});
+
+const { processarConversao } = require("./tiktok-conversao");
+const { criarDbMemoria } = require("./mp-memoria");
+
+test("renovação é ignorada e registrada com motivo", async () => {
+  const db = criarDbMemoria();
+  const r = await processarConversao({
+    db: db,
+    chave: "mp:inv-9:subscription_authorized_payment.processed",
+    marca: {
+      email: "a@b.com",
+      acao: "assinatura-cobranca",
+      primeiraCompra: false,
+      tipoConversao: "renovacao",
+      transacao: "inv-9",
+    },
+    token: "t",
+    fetchImpl: async () => {
+      throw new Error("nao deveria enviar");
+    },
+  });
+  assert.equal(r.status, "ignorado");
+  assert.equal(r.motivo, "renovacao");
+  const envio = db._docs["tiktokEnvios/mp:inv-9:subscription_authorized_payment.processed"];
+  assert.equal(envio.status, "ignorado");
+  assert.equal(envio.motivo, "renovacao");
+  assert.equal(JSON.stringify(envio).includes("a@b.com"), false);
+});
+
+test("HTTP 200 com code !== 0 grava erro em tiktokEnvios", async () => {
+  const db = criarDbMemoria();
+  const r = await processarConversao({
+    db: db,
+    chave: "mp:pay-err:payment.approved",
+    marca: {
+      email: "a@b.com",
+      acao: "liberar",
+      primeiraCompra: true,
+      transacao: "pay-err",
+      conversaoId: "mp:pay:pay-err",
+      valor: 49.99,
+      moeda: "BRL",
+      em: 1755561600000,
+    },
+    token: "t",
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      text: async () => '{"code":40002,"message":"bad event"}',
+    }),
+  });
+  assert.equal(r.status, "erro");
+  assert.equal(db._docs["tiktokEnvios/mp:pay-err:payment.approved"].status, "erro");
+});
+
+test("reenvio usa o mesmo event_id", async () => {
+  const db = criarDbMemoria();
+  const corpos = [];
+  const fetchImpl = async (url, opcoes) => {
+    corpos.push(JSON.parse(opcoes.body));
+    return { ok: true, status: 200, text: async () => '{"code":0,"message":"OK"}' };
+  };
+  const marca = {
+    email: "a@b.com",
+    acao: "liberar",
+    primeiraCompra: true,
+    transacao: "pay-re",
+    conversaoId: "mp:pay:pay-re",
+    valor: 49.99,
+    moeda: "BRL",
+    em: 1755561600000,
+  };
+  await processarConversao({
+    db: db,
+    chave: "chave-re",
+    marca: marca,
+    token: "t",
+    fetchImpl: fetchImpl,
+    agora: 1000,
+  });
+  // Simula falha anterior: status erro libera novo envio depois do lock.
+  db._docs["tiktokEnvios/chave-re"].status = "erro";
+  db._docs["tiktokEnvios/chave-re"].lockEm = 0;
+  await processarConversao({
+    db: db,
+    chave: "chave-re",
+    marca: marca,
+    token: "t",
+    fetchImpl: fetchImpl,
+    agora: 1000 + 3 * 60 * 1000,
+  });
+  assert.equal(corpos.length, 2);
+  assert.equal(corpos[0].data[0].event_id, "mp:pay:pay-re");
+  assert.equal(corpos[1].data[0].event_id, corpos[0].data[0].event_id);
+});
+
+test("tiktokEnvios nunca guarda e-mail em texto plano", async () => {
+  const db = criarDbMemoria();
+  await processarConversao({
+    db: db,
+    chave: "chave-hash",
+    marca: {
+      email: "aluno@exemplo.com",
+      acao: "liberar",
+      primeiraCompra: true,
+      transacao: "pay-hash",
+      conversaoId: "mp:pay:pay-hash",
+      em: 1755561600000,
+    },
+    token: "t",
+    fetchImpl: async () => ({
+      ok: true, status: 200, text: async () => '{"code":0}',
+    }),
+  });
+  const envio = db._docs["tiktokEnvios/chave-hash"];
+  assert.equal(JSON.stringify(envio).includes("aluno@exemplo.com"), false);
+  assert.equal(envio.emailHash.length, 64);
 });

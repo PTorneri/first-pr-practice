@@ -275,6 +275,8 @@ async function showLoggedIn(user) {
   // celular tem essa escolha guardada na conta, não neste aparelho — perguntar
   // antes de baixar faria a pessoa escolher de novo, e escolher diferente
   // abriria um plano vazio por cima de um plano que existe.
+  // (A guarda `if (!resultado.ok)` acima é o que impede o onboarding de
+  // nascer em cima de um sync que falhou.)
   // A trilha da URL é REAFIRMADA aqui, e isso não é redundância com o
   // trilhas.js. Lá a gravação acontece antes de o VD_SYNC existir, então ela
   // entra no localStorage sem carimbo de horário — e na mesclagem, onde "vence
@@ -336,6 +338,16 @@ async function abrirTrilha(trilha) {
 
   window.VD_BOOT();
   mostrarFaixaDeAcesso();
+
+  // Onboarding só na primeira vez. Quem já tem data de início (neste
+  // aparelho ou vinda do sync) entra direto no plano. A guarda de falha
+  // de sync continua acima, em showLoggedIn: sem leitura da nuvem o app
+  // nem chega aqui, então pular a antessala não cria um "Dia 1" novo.
+  const chaveInicio = window.VD_KEYS && window.VD_KEYS.START;
+  if (chaveInicio && localStorage.getItem(chaveInicio) && typeof window.VD_ENTER_APP === "function") {
+    viewOnboarding.hidden = true;
+    window.VD_ENTER_APP();
+  }
 }
 
 // ---------- A faixa de acesso, dentro do app ----------
@@ -402,6 +414,28 @@ function montarCtasDePlano(container, verbo, classesPorOrdem) {
     btn.addEventListener("click", () => iniciarCheckout(plano, btn, container));
     container.appendChild(btn);
   });
+
+  mostrarEmailDoCheckout(container);
+}
+
+// O checkout amarra o pagamento ao e-mail da sessão. Sem este aviso, quem
+// paga com outro endereço só descobre no muro — e o suporte vira o único
+// caminho de volta.
+function mostrarEmailDoCheckout(container) {
+  const pai = container && container.parentNode;
+  if (!pai) return;
+  const user = (window.VD_AUTH && window.VD_AUTH.user) || auth.currentUser;
+  let aviso = pai.querySelector(".checkout-email-aviso");
+  if (!user || !user.email) {
+    if (aviso) aviso.remove();
+    return;
+  }
+  if (!aviso) {
+    aviso = document.createElement("p");
+    aviso.className = "checkout-email-aviso";
+    container.insertAdjacentElement("afterend", aviso);
+  }
+  aviso.textContent = "O acesso será liberado para " + user.email;
 }
 
 function caixaDeErroDoCheckout(container) {
@@ -437,26 +471,57 @@ async function iniciarCheckout(plano, botao, container) {
   mostrarErroCheckout(container, "");
 
   try {
+    if (user.emailVerified === false) {
+      const falha = new Error("email nao verificado");
+      falha.codigo = "email nao verificado";
+      throw falha;
+    }
     const token = await user.getIdToken();
+    const atribuicao = window.VD_ATRIBUICAO && window.VD_ATRIBUICAO.paraEnvio
+      ? window.VD_ATRIBUICAO.paraEnvio()
+      : {};
+    atribuicao.pagina = location.pathname;
+    if (window.VD_ATRIBUICAO && window.VD_ATRIBUICAO.consentAds) {
+      const consent = window.VD_ATRIBUICAO.consentAds();
+      if (consent) atribuicao.consentAds = consent;
+    }
     const resposta = await fetch(endpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: "Bearer " + token,
       },
-      body: JSON.stringify({ plano: plano.id, email: user.email || "" }),
+      body: JSON.stringify({
+        plano: plano.id,
+        email: user.email || "",
+        atribuicao: atribuicao,
+      }),
     });
     const dados = await resposta.json().catch(() => ({}));
     if (!resposta.ok || !dados.init_point) {
-      throw new Error((dados && dados.erro) || "checkout indisponivel");
+      const falha = new Error((dados && dados.erro) || "checkout indisponivel");
+      falha.codigo = (dados && dados.erro) || "";
+      falha.status = resposta.status;
+      throw falha;
+    }
+    const valor = plano.id === "mensal" ? 19.99 : 49.99;
+    const itemId = plano.id === "mensal" ? "plano-mensal" : "plano-90-dias";
+    if (window.VD_MARKETING && window.VD_MARKETING.beginCheckout) {
+      window.VD_MARKETING.beginCheckout(itemId, valor);
     }
     window.location.href = dados.init_point;
   } catch (err) {
     botao.disabled = false;
     botao.textContent = textoOriginal;
+    const naoVerificado = err && (
+      err.codigo === "email nao verificado" ||
+      err.message === "email nao verificado"
+    );
     mostrarErroCheckout(
       container,
-      "Não foi possível abrir o pagamento agora. Tente de novo em instantes."
+      naoVerificado
+        ? "Sua conta Google ainda não tem o e-mail verificado. Confirme o e-mail nessa conta e tente de novo — o acesso só é liberado para um e-mail verificado."
+        : "Não foi possível abrir o pagamento agora. Tente de novo em instantes."
     );
   }
 }
@@ -529,6 +594,12 @@ async function escolherTrilha(id, container) {
     erro.hidden = false;
     container.querySelectorAll(".trilha-card").forEach((b) => (b.disabled = false));
     return;
+  }
+
+  if (window.VD_MARKETING && window.VD_MARKETING.evento) {
+    window.VD_MARKETING.evento("trial_started", { trilha: id });
+    window.VD_MARKETING.evento("trilha_select", { trilha: id });
+    if (window.VD_MARKETING.userProps) window.VD_MARKETING.userProps(auth.currentUser);
   }
 
   // Sobe a escolha antes de sair da página. Se a pessoa fechar o app agora, a
@@ -940,6 +1011,13 @@ document.getElementById("btn-sair-sync").addEventListener("click", logout);
 // forma barata e sempre correta, o mesmo raciocínio da troca de trilha.
 document.getElementById("btn-portao-recheck").addEventListener("click", () => location.reload());
 document.getElementById("btn-portao-sair").addEventListener("click", logout);
+const btnPortaoOutroEmail = document.getElementById("btn-portao-outro-email");
+if (btnPortaoOutroEmail) {
+  btnPortaoOutroEmail.addEventListener("click", () => {
+    const ajuda = document.getElementById("portao-outro-email-ajuda");
+    if (ajuda) ajuda.hidden = !ajuda.hidden;
+  });
+}
 
 // Mantém a sessão entre visitas: quem já entrou uma vez não precisa
 // logar de novo a cada vez que abre o app.
@@ -955,6 +1033,10 @@ getRedirectResult(auth).catch((err) => {
 // Fonte única da verdade sobre "tem alguém logado?". Roda no carregamento
 // da página e sempre que o login/logout acontece.
 onAuthStateChanged(auth, (user) => {
-  if (user) showLoggedIn(user);
-  else showLoggedOut();
+  if (user) {
+    if (window.VD_MARKETING && window.VD_MARKETING.login) {
+      window.VD_MARKETING.login(user);
+    }
+    showLoggedIn(user);
+  } else showLoggedOut();
 });

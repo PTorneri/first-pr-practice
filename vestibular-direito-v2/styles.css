@@ -390,6 +390,12 @@ h4 { font-size: 1.0625rem; }
   padding: clamp(56px, 8vw, 96px) clamp(20px, 5vw, 56px) clamp(72px, 9vw, 104px);
 }
 .lp-halo-planos { top: 22%; right: -6%; width: 760px; height: 760px; max-width: 130vw; }
+.lp-cta-nota {
+  margin: .65rem 0 0;
+  font-size: .9rem;
+  color: var(--text-muted, #5b6b80);
+}
+.lp-prova-social { display: grid; gap: 1rem; }
 .lp-planos .lp-secao-dentro { position: relative; gap: clamp(36px, 4.5vw, 52px); }
 .lp-planos .lp-secao-cab h2 { color: var(--white); }
 .lp-planos .lp-secao-cab p { color: rgba(255,255,255,.72); }
@@ -397,11 +403,8 @@ h4 { font-size: 1.0625rem; }
 .lp-planos-cartao {
   flex: 1 1 400px; min-width: 0; max-width: 480px; width: 100%;
   display: flex; flex-direction: column; gap: var(--space-5);
-  padding: clamp(24px, 3.4vw, 34px); border-radius: var(--radius-xl);
-  /* Branco literal, como a maquete: o cartão de preço é a superfície que tem
-     de saltar do navy nos dois temas. */
-  background: #FFFFFF; border: 1px solid rgba(240,180,48,.5);
-  box-shadow: 0 24px 60px rgba(2,6,18,.5);
+  padding: clamp(24px, 3.4vw, 34px); border-radius: 16px;
+  background: var(--navy-800); border: 1px solid rgba(255,255,255,.10);
 }
 /* Os dois planos lado a lado. O desenho trazia um cartão só (o mensal); o app
    vende dois, e esconder o de 90 dias na landing recriaria exatamente o
@@ -410,27 +413,27 @@ h4 { font-size: 1.0625rem; }
 .lp-precos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: var(--space-3); }
 .lp-preco-cartao {
   display: flex; flex-direction: column; gap: 6px;
-  padding: var(--space-4); border-radius: var(--radius-md);
-  background: #F7F8FC; border: 1px solid #E8ECF5;
+  padding: var(--space-4); border-radius: 12px;
+  background: var(--navy-900); border: 1px solid rgba(255,255,255,.10);
 }
-.lp-preco-cartao-destaque { background: rgba(240,180,48,.10); border-color: rgba(240,180,48,.42); }
-.lp-preco-rotulo { font: var(--type-label); letter-spacing: .02em; color: #66708A; }
-.lp-preco-cartao-destaque .lp-preco-rotulo { color: #8A6A12; }
+.lp-preco-cartao-destaque { border-color: rgba(240,180,48,.45); }
+.lp-preco-rotulo { font: var(--type-label); letter-spacing: .02em; color: rgba(255,255,255,.62); }
+.lp-preco-cartao-destaque .lp-preco-rotulo { color: var(--gold-400); }
 .lp-preco-valor {
   font: var(--weight-semibold) clamp(26px, 3.4vw, 32px)/1 var(--font-display);
-  letter-spacing: -0.03em; color: #061027;
+  letter-spacing: -0.03em; color: var(--white);
 }
-.lp-preco-nota { font: var(--type-small); color: #66708A; }
-.lp-planos-regua { height: 1px; background: #ECEFF7; }
+.lp-preco-nota { font: var(--type-small); color: rgba(255,255,255,.62); }
+.lp-planos-regua { height: 1px; background: rgba(255,255,255,.10); }
 .lp-planos-lista { display: flex; flex-direction: column; gap: var(--space-3); }
 .lp-planos-lista span {
   display: flex; gap: 10px; align-items: flex-start;
-  font: var(--type-small); color: #1A2540;
+  font: var(--type-small); color: rgba(255,255,255,.82);
 }
 .lp-planos-lista svg { flex: none; width: 16px; height: 16px; margin-top: 2px; stroke: #F0B430; }
 .lp-planos-acao { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .lp-planos-acao .btn { min-height: 48px; }
-.lp-planos-nota { font: var(--type-small); color: #66708A; }
+.lp-planos-nota { font: var(--type-small); color: rgba(255,255,255,.62); }
 
 .lp-beneficios-col { flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: clamp(22px, 3vw, 30px); }
 .lp-beneficios-cab { display: flex; flex-direction: column; gap: 10px; }
@@ -440,25 +443,18 @@ h4 { font-size: 1.0625rem; }
 }
 .lp-beneficios-cab p { font: var(--type-small); color: rgba(255,255,255,.66); text-wrap: pretty; }
 .lp-beneficios {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
-  gap: clamp(14px, 1.6vw, 18px); align-items: start;
+  list-style: none; margin: 0; padding: 4px 0 0;
+  display: flex; flex-direction: column;
+  background: var(--navy-800); border: 1px solid rgba(255,255,255,.10);
+  border-radius: 16px;
 }
 .lp-beneficio {
-  display: flex; flex-direction: column; gap: 10px; padding: var(--space-5);
-  border-radius: var(--radius-card); background: #FFFFFF; border: 1px solid #E2E7F2;
-  box-shadow: 0 2px 6px rgba(6,16,39,.14); min-width: 0; will-change: transform;
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 18px 22px; min-width: 0;
 }
-/* O segundo e o quarto descem um degrau: sem isso são quatro caixas iguais numa
-   grade regular, e a coluna inteira lê como tabela. */
-.lp-beneficio-2, .lp-beneficio-4 { margin-top: clamp(0px, 2vw, 26px); }
-.lp-beneficio-icone {
-  width: 34px; height: 34px; border-radius: 50%;
-  display: flex; align-items: center; justify-content: center;
-  background: #EEF2FB; color: #2050B0;
-}
-.lp-beneficio-icone svg { width: 17px; height: 17px; }
-.lp-beneficio-titulo { font: var(--weight-semibold) 17px/1.3 var(--font-display); color: #061027; }
-.lp-beneficio-texto { font: var(--type-small); color: #66708A; text-wrap: pretty; }
+.lp-beneficio + .lp-beneficio { border-top: 1px solid rgba(255,255,255,.10); }
+.lp-beneficio-titulo { font: var(--weight-semibold) 17px/1.3 var(--font-display); color: var(--white); }
+.lp-beneficio-texto { font: var(--type-small); color: rgba(255,255,255,.66); text-wrap: pretty; }
 .lp-pilula-dia { text-transform: none; letter-spacing: 0; font: var(--type-label); color: var(--gold-400); }
 
 /* ── Perguntas frequentes ───────────────────────────────────────────────── */
@@ -538,29 +534,11 @@ h4 { font-size: 1.0625rem; }
 @keyframes lp-atenua-a { 0%, 4% { opacity: 1 } 12%, 30% { opacity: .55 } 40%,100% { opacity: 1 } }
 @keyframes lp-atenua-b { 0%, 34% { opacity: 1 } 44%, 74% { opacity: .55 } 84%,100% { opacity: 1 } }
 @keyframes lp-respira { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-5px) } }
-@keyframes lp-beneficio {
-  0%, 1%   { transform: translateY(0) scale(1);        border-color: #E2E7F2; box-shadow: 0 2px 6px rgba(6,16,39,.14) }
-  6%, 19%  { transform: translateY(-5px) scale(1.02);  border-color: rgba(240,180,48,.62); box-shadow: 0 20px 42px rgba(2,6,18,.42) }
-  25%,100% { transform: translateY(0) scale(1);        border-color: #E2E7F2; box-shadow: 0 2px 6px rgba(6,16,39,.14) }
-}
-@keyframes lp-beneficio-icone {
-  0%, 1%   { background: #EEF2FB; color: #2050B0 }
-  6%, 19%  { background: #F0B430; color: #061027 }
-  25%,100% { background: #EEF2FB; color: #2050B0 }
-}
 .lp-foco-a  { animation: lp-foco-a 10s var(--ease-standard) infinite; }
 .lp-foco-b  { animation: lp-foco-b 10s var(--ease-standard) infinite; }
 .lp-atenua-a, .lp-atenua-b { display: flex; flex-direction: column; gap: 14px; }
 .lp-atenua-a { animation: lp-atenua-a 10s var(--ease-standard) infinite; }
 .lp-atenua-b { animation: lp-atenua-b 10s var(--ease-standard) infinite; }
-.lp-beneficio-1 { animation: lp-beneficio 10s var(--ease-standard) 0s   infinite; }
-.lp-beneficio-2 { animation: lp-beneficio 10s var(--ease-standard) 2.5s infinite; }
-.lp-beneficio-3 { animation: lp-beneficio 10s var(--ease-standard) 5s   infinite; }
-.lp-beneficio-4 { animation: lp-beneficio 10s var(--ease-standard) 7.5s infinite; }
-.lp-beneficio-1 .lp-beneficio-icone { animation: lp-beneficio-icone 10s var(--ease-standard) 0s   infinite; }
-.lp-beneficio-2 .lp-beneficio-icone { animation: lp-beneficio-icone 10s var(--ease-standard) 2.5s infinite; }
-.lp-beneficio-3 .lp-beneficio-icone { animation: lp-beneficio-icone 10s var(--ease-standard) 5s   infinite; }
-.lp-beneficio-4 .lp-beneficio-icone { animation: lp-beneficio-icone 10s var(--ease-standard) 7.5s infinite; }
 
 /* Quem pediu menos movimento ao sistema recebe a maquete parada no estado
    final — 80% do dia feito, não 33%: parada no início ela contaria uma
@@ -568,7 +546,7 @@ h4 { font-size: 1.0625rem; }
    lê a mesma preferência antes de ligar o contador. */
 @media (prefers-reduced-motion: reduce) {
   .lp-foco-a, .lp-foco-b, .lp-atenua-a, .lp-atenua-b,
-  .lp-marca-dagua, .lp-beneficio, .lp-beneficio-icone { animation: none !important; }
+  .lp-marca-dagua { animation: none !important; }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -964,6 +942,25 @@ h4 { font-size: 1.0625rem; }
   margin: 4px 0 14px;
 }
 .checkout-erro[hidden] { display: none; }
+
+.checkout-email-aviso {
+  margin: 8px 0 0;
+  font-size: 0.845rem;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+.faixa-acesso .checkout-email-aviso { color: rgba(255,255,255,.78); }
+
+.portao-outro-email { margin: -8px 0 12px; }
+.portao-outro-email-ajuda {
+  margin: 0 0 16px;
+  font-size: 0.845rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.dados-carga { padding: 18px 4px; }
+.dados-carga-erro { color: var(--bad); }
 
 /* ═══════════════════════════════════════════════════════════════════════════
    O CASCO: barra lateral + cabeçalho de página
@@ -2870,10 +2867,6 @@ h4 { font-size: 1.0625rem; }
      logo acima. O que a tela pequena precisa é chegar ao preço rolando menos. */
   .lp-maquete { display: none; }
 
-  /* Uma coluna, e o degrau dos cartões pares sai junto: em pilha ele viraria um
-     buraco no meio da lista. */
-  .lp-beneficios { grid-template-columns: 1fr; }
-  .lp-beneficio-2, .lp-beneficio-4 { margin-top: 0; }
   .lp-planos-grade { gap: var(--space-7); }
   .lp-secao-cab-larga { flex-direction: column; align-items: flex-start; gap: var(--space-4); }
 
@@ -3112,17 +3105,17 @@ h4 { font-size: 1.0625rem; }
   align-items: center;
   gap: .75rem 1rem;
   padding: .9rem 1.1rem;
-  border: 1px solid var(--paper-300);
+  border: 1px solid rgba(255,255,255,.10);
   border-radius: .9rem;
-  background: var(--white);
-  box-shadow: 0 .5rem 1.5rem rgba(15,22,38,.18);
+  background: var(--navy-900);
+  box-shadow: 0 .5rem 1.5rem rgba(15,22,38,.28);
 }
 .consent-ads__texto {
   flex: 1 1 16rem;
   margin: 0;
   font-size: .86rem;
   line-height: 1.45;
-  color: var(--grey-700);
+  color: #F4F1EA;
 }
 .consent-ads__botoes {
   display: flex;
@@ -3139,17 +3132,34 @@ h4 { font-size: 1.0625rem; }
   cursor: pointer;
 }
 .consent-ads__btn--aceitar {
-  background: var(--navy-700);
-  color: var(--white);
+  background: var(--gold-400);
+  color: var(--navy-900);
 }
 .consent-ads__btn--recusar {
   background: transparent;
-  color: var(--grey-600);
-  border-color: var(--paper-300);
+  color: #F4F1EA;
+  border-color: rgba(255,255,255,.28);
 }
 .consent-ads__btn:focus-visible {
-  outline: 2px solid var(--blue-500);
+  outline: 2px solid var(--gold-400);
   outline-offset: 2px;
+}
+
+/* No celular o banner ocupa a largura toda e respeita a área segura.
+   O padding extra na landing impede que ele cubra o CTA do herói. */
+@media (max-width: 720px) {
+  .consent-ads {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    max-width: none;
+    width: 100%;
+    border-radius: 0;
+    padding: .9rem 1.1rem calc(.9rem + env(safe-area-inset-bottom, 0px));
+  }
+  body.tem-consent-ads .lp-hero {
+    padding-bottom: calc(8.5rem + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 /* Título da redação: mesma família visual do textarea logo abaixo.

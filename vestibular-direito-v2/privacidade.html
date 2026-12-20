@@ -3,6 +3,16 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>
+window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag("consent", "default", {
+  ad_storage: "denied",
+  analytics_storage: "denied",
+  ad_user_data: "denied",
+  ad_personalization: "denied"
+});
+</script>
 <title>Política de Privacidade — sagax</title>
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -12,8 +22,8 @@
      variável precisa existir antes de ser lida. Faltava aqui desde o redesenho
      (d4f51ca), que criou o tokens.css e atualizou só a página do app — esta
      página vinha sendo servida sem cor e sem a letra da marca. -->
-<link rel="stylesheet" href="tokens.css?v=59">
-<link rel="stylesheet" href="styles.css?v=59">
+<link rel="stylesheet" href="tokens.css?v=64">
+<link rel="stylesheet" href="styles.css?v=64">
 </head>
 <body>
 
@@ -24,15 +34,14 @@
   </header>
 
   <h1>Política de Privacidade</h1>
-  <p class="doc-data">Última atualização: 20 de agosto de 2026</p>
+  <p class="doc-data">Última atualização: 20 de dezembro de 2026</p>
 
   <p class="doc-intro">Esta política explica quais dados o <strong>sagax</strong> trata, por
   quê, com quem eles são compartilhados e o que você pode exigir. Ela segue a Lei Geral de
   Proteção de Dados (Lei 13.709/2018).</p>
 
   <h2>1. Quem é o controlador</h2>
-  <!-- A inscrição fiscal entra aqui quando o MEI sair. Ver a mesma nota no termos.html. -->
-  <p>O controlador dos seus dados é <strong>Marco Torneri</strong>. Para qualquer assunto desta
+  <p>O controlador dos seus dados é <strong>Pietro Torneri</strong>. Para qualquer assunto desta
   política, incluindo o exercício dos seus direitos, escreva para
   <strong>pietrolt@icloud.com</strong> — respondemos em até 15 dias.</p>
 
@@ -67,20 +76,25 @@
   mesmo do nosso app. Para isso, o Google coleta sinais do seu navegador e dispositivo.</p>
 
   <h3>Medição de anúncios</h3>
-  <p>Quando anunciamos a sagax, precisamos saber quantas pessoas chegam até nós por esses
-  anúncios. Para isso, <strong>apenas a página de entrada</strong> (sagaxedu.com.br) pode
-  carregar o pixel de medição do TikTok, e <strong>só depois de você aceitar</strong> — se
-  você recusar, nada é carregado. <strong>O app em si não tem rastreador nenhum:</strong> as
-  páginas de estudo (/direito/, /medicina/, /economia/ e /engenharia/) não carregam pixel em
-  hipótese alguma.</p>
-  <p>Se você aceitar, o que informamos ao TikTok, <strong>nessa página e só nela</strong>, é:
-  que a página foi aberta; que a seção de planos foi vista; e que você clicou num botão de
-  começar. Nenhum desses avisos leva o seu nome, o seu e-mail ou qualquer coisa do seu
-  estudo — eles dizem apenas que alguém fez aquilo.</p>
+  <p>Quando você chega por um anúncio, o endereço pode trazer um identificador de clique do
+  TikTok (<strong>ttclid</strong>) e parâmetros de campanha (UTM). Guardamos esses dados no
+  armazenamento local do navegador, junto com o cookie <strong>_ttp</strong> quando ele
+  existir, para saber de onde veio a visita. Isso acontece mesmo antes do aceite, porque é
+  só o registro local da origem — nada é enviado a terceiros nesse momento.</p>
+  <p>O pixel do TikTok e o Google Analytics 4 só carregam <strong>depois de você
+  aceitar</strong> a medição, tanto na página de entrada quanto nas páginas das trilhas
+  (/direito/, /medicina/, /economia/ e /engenharia/). Se você recusar, nada disso é
+  carregado.</p>
+  <p>Se você aceitar, o que informamos ao TikTok e ao Google Analytics é a navegação
+  (página aberta, planos vistos, clique em começar, cadastro, início de checkout) e, no
+  estudo, eventos como login, escolha de trilha e questões respondidas. Esses avisos não
+  levam o texto das suas redações.</p>
   <p>Se você comprar, informamos que houve uma compra, com o valor, o plano escolhido e o
   seu e-mail <strong>convertido em um código irreversível</strong> (hash SHA-256) — nunca o
-  e-mail em si. Esse código serve apenas para o TikTok reconhecer que a venda veio de um
-  anúncio.</p>
+  e-mail em si. Com o seu consentimento de anúncios, também enviamos ao TikTok o
+  <strong>ttclid</strong>, o cookie <strong>_ttp</strong>, o endereço IP e o user agent,
+  para casar a venda com o clique. Sem esse consentimento, a conversão segue só com o
+  e-mail (e o identificador da conta) em hash.</p>
   <p>Você pode mudar de ideia quando quiser:</p>
   <p><button type="button" id="revogar-ads" class="consent-ads__btn consent-ads__btn--recusar">Revogar
   o consentimento de medição</button>
@@ -129,9 +143,11 @@
     servidor web, registra dados de acesso, como endereço IP.</li>
     <li><strong>Plataforma de pagamento</strong> — processa a compra e emite o documento
     fiscal. Ela é controladora dos dados de pagamento e tem política própria.</li>
-    <li><strong>TikTok</strong> — <em>só se você aceitar a medição de anúncios</em>, e só o
-    que o item 2 descreve: a navegação pela página de entrada e, na compra, o valor, o plano
-    e o seu e-mail convertido em código irreversível. Nada do seu estudo é enviado.</li>
+    <li><strong>TikTok</strong> — <em>só se você aceitar a medição de anúncios</em>: a
+    navegação na landing e nas trilhas e, na compra, o valor, o plano, o e-mail em hash e,
+    com consentimento, ttclid, _ttp, IP e user agent.</li>
+    <li><strong>Google Analytics 4</strong> — <em>só se você aceitar a medição</em>, na
+    landing e nas páginas das trilhas, para entender o funil e o uso do plano.</li>
   </ul>
   <p>Não há outros compartilhamentos.</p>
 
@@ -178,11 +194,12 @@
 
   <h2>11. Armazenamento local e cookies</h2>
   <p>Usamos o armazenamento local do
-  navegador para guardar seu progresso e manter você conectado, e o reCAPTCHA Enterprise do
+  navegador para guardar seu progresso, manter você conectado e registrar a origem da visita
+  (ttclid e parâmetros UTM, na chave <code>v2_atribuicao</code>). O reCAPTCHA Enterprise do
   Google pode gravar cookies próprios para distinguir pessoas de robôs. Se você aceitar a
-  medição de anúncios na página de entrada, o pixel do TikTok também pode gravar cookies
-  próprios — só ali, e só depois do seu aceite. Guardamos a sua resposta ao aviso de
-  consentimento no próprio navegador, para não perguntar de novo a cada visita.</p>
+  medição, o pixel do TikTok e o Google Analytics 4 também podem gravar cookies próprios —
+  na landing e nas páginas das trilhas, e só depois do seu aceite. Guardamos a sua resposta
+  ao aviso de consentimento no próprio navegador, para não perguntar de novo a cada visita.</p>
 
   <h2>12. Mudanças nesta política</h2>
   <p>Se algo mudar de forma relevante — em especial o que enviamos ao provedor de IA —
@@ -199,6 +216,14 @@
 // próxima visita à página de entrada volta a perguntar, e até lá nada carrega.
 document.getElementById("revogar-ads").addEventListener("click", function () {
   try { localStorage.removeItem("v2_consent_ads"); } catch (e) {}
+  if (typeof gtag === "function") {
+    gtag("consent", "update", {
+      ad_storage: "denied",
+      analytics_storage: "denied",
+      ad_user_data: "denied",
+      ad_personalization: "denied"
+    });
+  }
   document.getElementById("revogar-ads-ok").hidden = false;
 });
 </script>

@@ -54,9 +54,10 @@ function hashEmail(email) {
     .digest("hex");
 }
 
-// O `offer.id` da Cakto identifica QUAL plano foi vendido, e é a única coisa no
-// payload que separa os dois — os valores também separam, mas preço muda e id
-// não. As duas ofertas estão nas checkoutUrl de assinatura.js.
+// O identificador da oferta diz QUAL plano foi vendido. Na Cakto era o
+// `offer.id` (gmrnc42 / rddoaeh). No Mercado Pago o webhook grava
+// `plano-90-dias` ou `plano-mensal`, os mesmos content_id do relatório.
+// Preço muda, id não.
 //
 // Vira content_id para que o relatório do TikTok mostre "plano-90-dias" e
 // "plano-mensal" em vez de um número opaco. A distinção importa: R$ 49,99 à
@@ -65,6 +66,10 @@ function hashEmail(email) {
 const OFERTAS = {
   gmrnc42: "plano-90-dias",
   rddoaeh: "plano-mensal",
+  "plano-90-dias": "plano-90-dias",
+  "plano-mensal": "plano-mensal",
+  noventa: "plano-90-dias",
+  mensal: "plano-mensal",
 };
 
 function idDoPlano(oferta) {
@@ -79,8 +84,9 @@ function montarCorpo({ email, transacao, valor, moeda, em, oferta, codigoDeTeste
     // milissegundos, então esta divisão é exatamente o tipo de detalhe que
     // passa despercebido e joga todo evento para 1970.
     event_time: Math.floor(em / 1000),
-    // O id da transação da Cakto serve de event_id: é único por venda, e é o
-    // que permitiria deduplicar se um dia houvesse uma segunda fonte.
+    // O id da transação (Cakto ou Mercado Pago) serve de event_id: é único
+    // por venda, e é o que permitiria deduplicar se um dia houvesse uma
+    // segunda fonte.
     event_id: String(transacao),
     user: { email: hashEmail(email) },
   };

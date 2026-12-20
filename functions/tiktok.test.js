@@ -124,7 +124,7 @@ test("montarCorpo omite o valor, mas nunca o content_id", () => {
 });
 
 test("a oferta da Cakto vira um content_id legível", () => {
-  // As duas ofertas estão nas checkoutUrl de assinatura.js.
+  // As duas ofertas antigas continuam mapeadas enquanto a Cakto existir.
   const noventa = montarCorpo({
     email: "a@b.com", transacao: "t", valor: 49.99, moeda: "BRL",
     em: 1755561600000, oferta: "gmrnc42",
@@ -134,6 +134,20 @@ test("a oferta da Cakto vira um content_id legível", () => {
   const mensal = montarCorpo({
     email: "a@b.com", transacao: "t", valor: 19.99, moeda: "BRL",
     em: 1755561600000, oferta: "rddoaeh",
+  });
+  assert.equal(mensal.data[0].properties.content_id, "plano-mensal");
+});
+
+test("a oferta do Mercado Pago vira o mesmo content_id legível", () => {
+  const noventa = montarCorpo({
+    email: "a@b.com", transacao: "t", valor: 49.99, moeda: "BRL",
+    em: 1755561600000, oferta: "plano-90-dias",
+  });
+  assert.equal(noventa.data[0].properties.content_id, "plano-90-dias");
+
+  const mensal = montarCorpo({
+    email: "a@b.com", transacao: "t", valor: 19.99, moeda: "BRL",
+    em: 1755561600000, oferta: "plano-mensal",
   });
   assert.equal(mensal.data[0].properties.content_id, "plano-mensal");
 });

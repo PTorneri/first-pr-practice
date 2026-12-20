@@ -2762,15 +2762,19 @@
       `;
     }
     const restantes = window.VD_IA.restantesHoje();
+    const limite = window.VD_IA.limiteDiario ? window.VD_IA.limiteDiario() : window.VD_IA.LIMITE_DIARIO;
     const semCota = restantes <= 0;
+    const recadoLimite = window.VD_IA.mensagemLimite
+      ? window.VD_IA.mensagemLimite()
+      : "Você já usou as correções de hoje.";
     return `
       <div class="ia-acoes">
         <button class="btn btn-secondary ia-btn" type="button" style="width:auto"${semCota ? " disabled" : ""}>${
           temCorrecao ? "Corrigir de novo" : "Corrigir com IA"
         }</button>
         <span class="hint ia-cota">${semCota
-          ? "Você já usou as " + window.VD_IA.LIMITE_DIARIO + " correções de hoje — elas voltam amanhã."
-          : restantes + " de " + window.VD_IA.LIMITE_DIARIO + " correções restantes hoje"}</span>
+          ? recadoLimite
+          : restantes + " de " + limite + " correções restantes hoje"}</span>
       </div>
       <p class="ia-erro-msg" hidden></p>
     `;

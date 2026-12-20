@@ -57,7 +57,6 @@
   const LS_THEORY_SEEN = NS + "vd_theorySeen"; // { "<subtopicId>": true }, achado 1 (teoria por frente)
   const LS_FLASHCARD_STATE = NS + "vd_flashcardState"; // { "<subtopicId>::<questionId>": { interval, reps, dueDate } }, achado 2
   const LS_OBRAS_STUDIED = NS + "vd_obrasStudied"; // { "<obraId>": true }, achado 13 (obras obrigatórias)
-  const LS_SYNC_CODE = NS + "vd_syncCode"; // resquício do sync por código do v1; no v2 quem sincroniza é a conta
   const LS_STUDY_DAYS = NS + "vd_studyDays"; // { "<isoDate>": true } — dias em que houve estudo; a ofensiva é derivada daqui (v2)
 
   const SYNCABLE_KEYS = [
@@ -5745,32 +5744,11 @@
     container.appendChild(box);
   }
 
-  // ---------- Achado 10: sincronização entre aparelhos (Firebase, opcional) ----------
-  // Enquanto window.FIREBASE_CONFIG (data/sync-config.js) for null, essas
-  // funções nunca são chamadas de verdade — o app segue 100% local. Import
-  // dinâmico do SDK via CDN só acontece na primeira ação de sync, pra não
-  // pagar custo de rede em quem nunca configurou.
-  let firebaseDb = null;
-  let firebaseFns = null;
-
-  async function ensureFirebase() {
-    if (!window.FIREBASE_CONFIG) return false;
-    if (firebaseDb) return true;
-    try {
-      const [{ initializeApp }, firestoreMod] = await Promise.all([
-        import("https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js"),
-        import("https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js"),
-      ]);
-      const app = initializeApp(window.FIREBASE_CONFIG);
-      firebaseDb = firestoreMod.getFirestore(app);
-      firebaseFns = firestoreMod;
-      return true;
-    } catch (e) {
-      console.error("Falha ao carregar Firebase:", e);
-      return false;
-    }
-  }
-
+  // ---------- Backup manual do progresso ----------
+  // No v2 o progresso viaja pela conta Google (sync.js). O código de 8
+  // caracteres do v1 não entra mais aqui: o login é obrigatório, e a coleção
+  // syncCodes ficou fechada nas regras. Exportar/importar continua como
+  // cópia local, independente da nuvem.
   function collectSyncableState() {
     const data = {};
     SYNCABLE_KEYS.forEach((k) => {
@@ -5786,60 +5764,14 @@
     });
   }
 
-  function generateSyncCode() {
-    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // sem 0/O/1/I, pra evitar confusão ao digitar
-    let code = "";
-    for (let i = 0; i < 8; i++) code += chars[Math.floor(Math.random() * chars.length)];
-    return code;
-  }
-
-  async function pushSyncState(code) {
-    const ok = await ensureFirebase();
-    if (!ok) return { ok: false, error: "Firebase não configurado (veja data/sync-config.js)" };
-    try {
-      const { doc, setDoc } = firebaseFns;
-      await setDoc(doc(firebaseDb, "syncCodes", code), { data: collectSyncableState(), updatedAt: Date.now() });
-      return { ok: true };
-    } catch (e) {
-      return { ok: false, error: String(e && e.message ? e.message : e) };
-    }
-  }
-
-  async function pullSyncState(code) {
-    const ok = await ensureFirebase();
-    if (!ok) return { ok: false, error: "Firebase não configurado (veja data/sync-config.js)" };
-    try {
-      const { doc, getDoc } = firebaseFns;
-      const snap = await getDoc(doc(firebaseDb, "syncCodes", code));
-      if (!snap.exists()) return { ok: false, error: "Código não encontrado" };
-      applySyncedState(snap.data().data || {});
-      return { ok: true };
-    } catch (e) {
-      return { ok: false, error: String(e && e.message ? e.message : e) };
-    }
-  }
-
   function renderSyncCard() {
     const wrap = document.createElement("div");
     wrap.className = "card official-exams-card";
-    const savedCode = localStorage.getItem(LS_SYNC_CODE) || "";
-    const configured = !!window.FIREBASE_CONFIG;
 
     wrap.innerHTML = `
-      <h3>Sincronização entre aparelhos</h3>
-      <p class="lesson-desc">${configured
-        ? "Gere um código e use o mesmo código no outro aparelho pra levar seu progresso junto. Sem código, tudo segue funcionando só neste aparelho."
-        : "Sincronização em tempo real ainda não configurada neste app (veja as instruções em data/sync-config.js). Enquanto isso, use exportar/importar como backup manual."}</p>
-      ${configured ? `
-        <input type="text" class="sync-code-input" placeholder="Código de sincronização" value="${escapeHtml(savedCode)}" maxlength="8" style="width:100%; padding:9px 12px; border:1px solid var(--border); border-radius:8px; font:inherit; margin-bottom:10px; text-transform:uppercase; background:var(--surface); color:var(--ink);">
-        <div class="dissert-actions">
-          <button type="button" class="btn btn-secondary sync-generate-btn" style="width:auto;">Gerar código novo</button>
-          <button type="button" class="btn btn-secondary sync-push-btn" style="width:auto;">Enviar meu progresso</button>
-          <button type="button" class="btn btn-secondary sync-pull-btn" style="width:auto;">Puxar progresso do código</button>
-        </div>
-        <p class="hint sync-status" style="margin-top:8px;"></p>
-      ` : ""}
-      <div class="dissert-actions" style="margin-top:${configured ? "16px" : "10px"};">
+      <h3>Backup do progresso</h3>
+      <p class="lesson-desc">O progresso sincroniza sozinho pela sua conta Google, em qualquer aparelho. Exportar e importar servem de cópia manual, se você quiser guardar um arquivo.</p>
+      <div class="dissert-actions" style="margin-top:10px;">
         <button type="button" class="btn btn-secondary sync-export-btn" style="width:auto;">Exportar progresso (.json)</button>
         <label class="btn btn-secondary" style="width:auto; cursor:pointer; display:inline-flex; align-items:center;">
           Importar progresso
@@ -5847,39 +5779,6 @@
         </label>
       </div>
     `;
-
-    if (configured) {
-      const input = wrap.querySelector(".sync-code-input");
-      const status = wrap.querySelector(".sync-status");
-      wrap.querySelector(".sync-generate-btn").addEventListener("click", () => {
-        const code = generateSyncCode();
-        input.value = code;
-        localStorage.setItem(LS_SYNC_CODE, code);
-        status.textContent = "Código gerado. Clique em \"Enviar meu progresso\" pra publicar, ou digite esse código no outro aparelho e clique em \"Puxar\" lá.";
-      });
-      wrap.querySelector(".sync-push-btn").addEventListener("click", async () => {
-        const code = input.value.trim().toUpperCase();
-        if (!code) { status.textContent = "Gere ou digite um código primeiro."; return; }
-        localStorage.setItem(LS_SYNC_CODE, code);
-        status.textContent = "Enviando...";
-        const res = await pushSyncState(code);
-        status.textContent = res.ok ? "Progresso enviado com sucesso." : "Erro ao enviar: " + res.error;
-      });
-      wrap.querySelector(".sync-pull-btn").addEventListener("click", async () => {
-        const code = input.value.trim().toUpperCase();
-        if (!code) { status.textContent = "Digite o código do outro aparelho primeiro."; return; }
-        if (!confirm("Isso vai substituir o progresso deste aparelho pelo progresso salvo nesse código. Continuar?")) return;
-        status.textContent = "Puxando...";
-        const res = await pullSyncState(code);
-        if (res.ok) {
-          status.textContent = "Progresso atualizado! Recarregando...";
-          localStorage.setItem(LS_SYNC_CODE, code);
-          setTimeout(() => location.reload(), 800);
-        } else {
-          status.textContent = "Erro: " + res.error;
-        }
-      });
-    }
 
     wrap.querySelector(".sync-export-btn").addEventListener("click", () => {
       const data = collectSyncableState();
@@ -5943,7 +5842,7 @@
         return;
       }
 
-      SYNCABLE_KEYS.concat([LS_SYNC_CODE, LS_STUDY_DAYS]).forEach((k) => localStorage.removeItem(k));
+      SYNCABLE_KEYS.concat([LS_STUDY_DAYS]).forEach((k) => localStorage.removeItem(k));
       localStorage.removeItem("v2_syncMeta");
       location.reload();
     });

@@ -1,0 +1,35 @@
+# Testes das Cloud Functions em todo PR e em todo push na main.
+#
+# O Pages publica o site estático; o único servidor do projeto mora em
+# functions/. Sem esta esteira, um webhook quebrado só aparecia depois do
+# deploy manual. Aqui o Node 22 (o mesmo de functions/package.json) instala
+# as dependências pelo lockfile e roda `npm test`.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  functions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: functions
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+
+      - run: npm ci
+      - run: npm test

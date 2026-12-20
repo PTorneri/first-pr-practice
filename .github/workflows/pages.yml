@@ -68,7 +68,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A publicação só começa depois dos testes das functions. Um webhook
+  # quebrado não pode ir ao ar junto com o site só porque o Pages não
+  # depende daquela pasta para servir HTML.
+  testar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: functions
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+
+      - run: npm ci
+      - run: npm test
+
   publicar:
+    needs: testar
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}

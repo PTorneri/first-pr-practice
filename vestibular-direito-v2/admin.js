@@ -9,7 +9,7 @@
 // Firestore recusar, ela mostra o seu UID e a regra pronta pra colar. Assim
 // existe uma fonte da verdade só, e ninguém ganha acesso editando o JavaScript.
 
-import { auth, db } from "./firebase-init.js?v=62";
+import { auth, db } from "./firebase-init.js?v=63";
 import {
   GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged,
 } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-auth.js";
@@ -937,7 +937,7 @@ service cloud.firestore {
     }
 
     match /syncCodes/{code} {
-      allow read, write: if code.size() >= 8;
+      allow read, write: if false;
     }
 
     match /users/{uid} {

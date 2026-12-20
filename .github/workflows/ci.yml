@@ -33,3 +33,19 @@ jobs:
 
       - run: npm ci
       - run: npm test
+
+  # Recorte público do Firebase Hosting (target site). O GitHub Pages ainda
+  # publica a raiz; esta esteira só garante que o artefato limpo nasce e que
+  # arquivo interno não vaza para hosting-site/.
+  hosting:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      - run: node scripts/build-hosting.js
+      - run: node --test scripts/verify-hosting-build.js

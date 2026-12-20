@@ -1,26 +1,33 @@
 {
   "_comentario": [
-    "O Firebase Hosting aqui NAO publica o app. O app mora no GitHub Pages, em",
-    "sagaxedu.com.br (ver .github/workflows/pages.yml e o arquivo CNAME).",
+    "Dois sites no mesmo projeto, e eles NAO sobem juntos com o git push.",
     "",
-    "Este site existe por um motivo so: servir o handler de autenticacao em",
-    "conta.sagaxedu.com.br/__/auth/handler, para que o popup de login do Google",
-    "mostre um dominio da plataforma em vez de app-fgv-insper.firebaseapp.com.",
-    "O Firebase serve os caminhos /__/* por conta propria, sem precisar de",
-    "conteudo publicado.",
+    "target conta  -> site app-fgv-insper (conta.sagaxedu.com.br).",
+    "  Continua existindo por um motivo so: servir o handler de autenticacao em",
+    "  /__/auth/handler, para que o popup de login do Google mostre um dominio",
+    "  da plataforma em vez de app-fgv-insper.firebaseapp.com. O Firebase serve",
+    "  os caminhos /__/* por conta propria. public/ e o redirect 302 de / para",
+    "  https://sagaxedu.com.br ficam exatamente como estavam.",
     "",
-    "A configuracao anterior tinha \"public\": \"vestibular-direito-v2\" com um",
+    "target site   -> site sagaxedu-site (preparacao de sagaxedu.com.br).",
+    "  public e hosting-site/, gerado por node scripts/build-hosting.js.",
+    "  O DNS de sagaxedu.com.br AINDA aponta para o GitHub Pages. Este target",
+    "  existe para preview channel; a virada de DNS vem depois da validacao.",
+    "",
+    "A configuracao antiga tinha \"public\": \"vestibular-direito-v2\" com um",
     "rewrite catch-all para /index.html, e as duas coisas juntas produziram uma",
     "copia quebrada do app: so a pasta do v2 subia, o banco de questoes mora na",
     "pasta vizinha (vestibular-direito/data/) e nunca era enviado, e o catch-all",
-    "transformava cada arquivo ausente num 200 servindo index.html. O carregador",
-    "em trilhas.js tem uma guarda no onerror exatamente para nao subir sem dados,",
-    "e o catch-all a anulava: o pedido nao falhava, ele devolvia HTML. O app subia",
-    "achando que carregou, com SUBTOPICS e QUESTION_BANKS indefinidos.",
+    "transformava cada arquivo ausente num 200 servindo index.html. Por isso o",
+    "site novo NAO tem rewrite catch-all: arquivo ausente tem que falhar.",
     "",
-    "O redirect abaixo cobre apenas \"/\" (nao /**) de proposito: reserva zero",
+    "O redirect de conta cobre apenas \"/\" (nao /**) de proposito: reserva zero",
     "duvida sobre o /__/auth/*. 302 e nao 301 para nao ficar cacheado para sempre",
-    "no navegador de ninguem, caso este arranjo mude."
+    "no navegador de ninguem, caso este arranjo mude.",
+    "",
+    "cleanUrls fica FALSE no site: as paginas legais sao termos.html e",
+    "privacidade.html, e o GitHub Pages serve o .html. trailingSlash TRUE para",
+    "/direito virar /direito/ — sem a barra, os caminhos relativos ../ quebram."
   ],
   "_comentario_firestore": [
     "Aponta para o .local, e NAO para o firestore.rules versionado, de proposito.",
@@ -44,11 +51,13 @@
   "_comentario_functions": [
     "O UNICO servidor deste projeto: o webhook de pagamento (ver functions/index.js).",
     "",
-    "A partir daqui existem DOIS alvos de deploy, e eles nao sobem juntos:",
-    "  app     git push        -> GitHub Pages",
-    "  funcao  firebase deploy --only functions",
+    "A partir daqui existem TRES alvos de deploy, e eles nao sobem juntos:",
+    "  app (hoje)     git push                         -> GitHub Pages",
+    "  app (preview)  firebase hosting:channel:deploy  -> target site",
+    "  funcao         firebase deploy --only functions",
     "",
-    "Mexeu so no app? git push basta. Mexeu na funcao? o push NAO a publica."
+    "Mexeu so no app? git push basta, enquanto o DNS estiver no Pages.",
+    "Mexeu na funcao? o push NAO a publica."
   ],
   "functions": {
     "source": "functions",
@@ -62,19 +71,86 @@
       "mp-memoria.js"
     ]
   },
-  "hosting": {
-    "public": "public",
-    "ignore": [
-      "firebase.json",
-      "**/.*",
-      "**/node_modules/**"
-    ],
-    "redirects": [
-      {
-        "source": "/",
-        "destination": "https://sagaxedu.com.br/",
-        "type": 302
-      }
-    ]
-  }
+  "hosting": [
+    {
+      "target": "conta",
+      "public": "public",
+      "ignore": [
+        "firebase.json",
+        "**/.*",
+        "**/node_modules/**"
+      ],
+      "redirects": [
+        {
+          "source": "/",
+          "destination": "https://sagaxedu.com.br/",
+          "type": 302
+        }
+      ]
+    },
+    {
+      "target": "site",
+      "public": "hosting-site",
+      "cleanUrls": false,
+      "trailingSlash": true,
+      "ignore": [
+        "firebase.json",
+        "**/.*",
+        "**/node_modules/**"
+      ],
+      "headers": [
+        {
+          "source": "**",
+          "headers": [
+            {
+              "key": "Strict-Transport-Security",
+              "value": "max-age=31536000; includeSubDomains"
+            },
+            {
+              "key": "X-Frame-Options",
+              "value": "DENY"
+            },
+            {
+              "key": "X-Content-Type-Options",
+              "value": "nosniff"
+            },
+            {
+              "key": "Referrer-Policy",
+              "value": "strict-origin-when-cross-origin"
+            },
+            {
+              "key": "Permissions-Policy",
+              "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+            },
+            {
+              "key": "Content-Security-Policy",
+              "value": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self' https://accounts.google.com https://conta.sagaxedu.com.br https://*.mercadopago.com https://*.mercadopago.com.br; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://www.google.com https://www.recaptcha.net https://apis.google.com https://www.googletagmanager.com https://analytics.tiktok.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com https://www.gstatic.com https://www.google.com https://www.google-analytics.com https://www.googletagmanager.com https://analytics.tiktok.com; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com https://conta.sagaxedu.com.br https://southamerica-east1-app-fgv-insper.cloudfunctions.net https://www.google.com https://www.recaptcha.net https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://analytics.tiktok.com; frame-src https://conta.sagaxedu.com.br https://*.firebaseapp.com https://www.google.com https://recaptcha.google.com https://www.recaptcha.net https://accounts.google.com https://apis.google.com; worker-src 'self' blob:; media-src 'self'"
+            },
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        },
+        {
+          "source": "**/*.@(js|css)",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "public, max-age=86400"
+            }
+          ]
+        },
+        {
+          "source": "**/*.@(png|jpg|jpeg|gif|svg|webp|ico|woff2|json)",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "public, max-age=604800"
+            }
+          ]
+        }
+      ]
+    }
+  ]
 }

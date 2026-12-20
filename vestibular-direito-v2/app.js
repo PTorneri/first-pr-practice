@@ -639,6 +639,9 @@
         btn.disabled = true;
         btn.textContent = "Trocando…";
         window.VD_TRILHA.definir(t.id);
+        if (window.VD_MARKETING && window.VD_MARKETING.evento) {
+          window.VD_MARKETING.evento("trilha_select", { trilha: t.id });
+        }
         // Sobe antes de sair da página: se a pessoa fechar o app agora, a
         // escolha já está na conta.
         try {
@@ -1954,7 +1957,9 @@
       <p class="hint">Todo domingo do seu plano vira um simulado. No modo padrão são ~${SIMULADO_TOTAL_QUESTIONS} questões
       misturadas entre as ${totalFrentes} frentes por prioridade, e os erros pesam na programação da semana seguinte; no
       card do dia você pode trocar para o caderno oficial de uma das bancas (${escapeHtml(bancasTexto)}), na ordem exata
-      da prova real. Clique em um simulado para ver o resultado detalhado, frente por frente.</p>
+      da prova real. No banco inteiro há 8.438 questões: 2.178 vêm de provas oficiais com a banca
+      identificada, e 6.260 são autorais no estilo das provas. Clique em um simulado para ver o
+      resultado detalhado, frente por frente.</p>
     `;
     wrap.appendChild(header);
 
@@ -4731,8 +4736,19 @@
       lockQuestion();
       const current = getAnswers();
       const alreadyAnsweredGlobally = !!current[key];
+      const primeiraDaConta = Object.keys(current).length === 0;
+      const diaJaFechado = day != null && isDayExerciseComplete(day);
       current[key] = letter;
       saveJSON(LS_ANSWERS, current);
+      if (window.VD_MARKETING && window.VD_MARKETING.evento) {
+        window.VD_MARKETING.evento("question_answered", {
+          trilha: TRILHA,
+          correta: letter === q.resposta,
+        });
+        if (primeiraDaConta) {
+          window.VD_MARKETING.evento("first_question_answered", { trilha: TRILHA });
+        }
+      }
       touchTopicLastAnswered(subtopicId);
       registerStudyToday();
       applyFeedback(wrap, q, letter, true);
@@ -4765,6 +4781,10 @@
         if (focusEl) renderSimuladoFocus(focusEl, day, getDayContent(plan, day));
         renderDissertSection(day);
         updateDayChecklist(day);
+        if (!diaJaFechado && isDayExerciseComplete(day) &&
+            window.VD_MARKETING && window.VD_MARKETING.evento) {
+          window.VD_MARKETING.evento("day_completed", { trilha: TRILHA, dia: day });
+        }
       }
       renderProgress();
       renderCalendar();

@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /vestibular-direito-v2/admin.html
+Disallow: /vestibular-direito/
+Sitemap: https://sagaxedu.com.br/sitemap.xml

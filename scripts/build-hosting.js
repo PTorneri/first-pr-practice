@@ -24,6 +24,8 @@ const SAIDA = path.join(RAIZ, "hosting-site");
 // Arquivos soltos na raiz e nas portas de cada trilha.
 const ARQUIVOS = [
   "index.html",
+  "robots.txt",
+  "sitemap.xml",
   "direito/index.html",
   "medicina/index.html",
   "economia/index.html",
@@ -47,6 +49,7 @@ const V2_ARQUIVOS = [
   "admin.js",
   "app.js",
   "assinatura.js",
+  "atribuicao.js",
   "assuntos.js",
   "auth.js",
   "feedback.js",

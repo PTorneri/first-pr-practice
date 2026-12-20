@@ -15,6 +15,8 @@ const SAIDA = path.join(RAIZ, "hosting-site");
 
 const OBRIGATORIOS = [
   "index.html",
+  "robots.txt",
+  "sitemap.xml",
   "direito/index.html",
   "medicina/index.html",
   "economia/index.html",
@@ -30,6 +32,8 @@ const OBRIGATORIOS = [
   "vestibular-direito-v2/assinatura.js",
   "vestibular-direito-v2/sync.js",
   "vestibular-direito-v2/marketing.js",
+  "vestibular-direito-v2/atribuicao.js",
+  "vestibular-direito-v2/assets/og-sagax.png",
   "vestibular-direito-v2/schedule.js",
   "vestibular-direito-v2/assuntos.js",
   "vestibular-direito-v2/rubrica.js",

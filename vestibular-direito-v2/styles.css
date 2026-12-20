@@ -390,6 +390,12 @@ h4 { font-size: 1.0625rem; }
   padding: clamp(56px, 8vw, 96px) clamp(20px, 5vw, 56px) clamp(72px, 9vw, 104px);
 }
 .lp-halo-planos { top: 22%; right: -6%; width: 760px; height: 760px; max-width: 130vw; }
+.lp-cta-nota {
+  margin: .65rem 0 0;
+  font-size: .9rem;
+  color: var(--text-muted, #5b6b80);
+}
+.lp-prova-social { display: grid; gap: 1rem; }
 .lp-planos .lp-secao-dentro { position: relative; gap: clamp(36px, 4.5vw, 52px); }
 .lp-planos .lp-secao-cab h2 { color: var(--white); }
 .lp-planos .lp-secao-cab p { color: rgba(255,255,255,.72); }

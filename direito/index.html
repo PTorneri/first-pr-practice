@@ -460,39 +460,24 @@ window.VD_TRILHA_URL = "direito";
               <p>Questões, trilhas, revisões e redação em um só lugar.</p>
             </div>
 
-            <div class="lp-beneficios">
-              <div class="lp-beneficio lp-beneficio-1">
-                <span class="lp-beneficio-icone">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2 2 0 0 1 6 3.5h13v17H6a2 2 0 0 0-2 2z"/><path d="M8.5 8.5h6M8.5 12h4"/></svg>
-                </span>
+            <ul class="lp-beneficios">
+              <li class="lp-beneficio">
                 <span class="lp-beneficio-titulo">+8.300 questões comentadas</span>
                 <span class="lp-beneficio-texto">Escritas no estilo real das bancas, com resolução passo a passo.</span>
-              </div>
-
-              <div class="lp-beneficio lp-beneficio-2">
-                <span class="lp-beneficio-icone">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19c3.5 0 3.5-6 7-6s3.5-6 7-6"/><circle cx="5" cy="19" r="1.8"/><circle cx="19" cy="7" r="1.8"/></svg>
-                </span>
+              </li>
+              <li class="lp-beneficio">
                 <span class="lp-beneficio-titulo">Trilha adaptada à sua prova</span>
                 <span class="lp-beneficio-texto">O peso de cada frente sai do edital do curso que você escolheu.</span>
-              </div>
-
-              <div class="lp-beneficio lp-beneficio-3">
-                <span class="lp-beneficio-icone">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1"/><path d="M20.5 4.5V10h-5.4"/><path d="M12 8v4.3l2.8 1.7"/></svg>
-                </span>
+              </li>
+              <li class="lp-beneficio">
                 <span class="lp-beneficio-titulo">Revisão no momento certo</span>
                 <span class="lp-beneficio-texto">O que você erra volta mais vezes; o que domina sai do caminho.</span>
-              </div>
-
-              <div class="lp-beneficio lp-beneficio-4">
-                <span class="lp-beneficio-icone">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16.5 3.5 4 4L9 19H5v-4z"/><path d="m13.8 6.2 4 4"/></svg>
-                </span>
+              </li>
+              <li class="lp-beneficio">
                 <span class="lp-beneficio-titulo">Correção por IA</span>
                 <span class="lp-beneficio-texto">Dissertativas e redações comentadas critério por critério.</span>
-              </div>
-            </div>
+              </li>
+            </ul>
 
             <!-- Escrito por auth.js junto com os cartões de preço: é o valor do
                  plano dividido pelo prazo, e não um número à parte para
@@ -682,6 +667,13 @@ window.VD_TRILHA_URL = "direito";
       <p class="subtitle" id="portao-texto"></p>
       <p class="portao-conta">Você entrou como <strong id="portao-email"></strong> — o acesso é
       liberado para o e-mail usado no pagamento. Se você pagou com outro, entre com ele.</p>
+      <p class="portao-outro-email">
+        <button type="button" class="btn-link" id="btn-portao-outro-email">Paguei com outro e-mail</button>
+      </p>
+      <p class="portao-outro-email-ajuda" id="portao-outro-email-ajuda" hidden>
+        Assinaturas antigas da Cakto e pagamentos por link externo ficam no e-mail usado na compra.
+        Entre com a conta Google desse e-mail, ou responda a mensagem da compra que a gente resolve.
+      </p>
       <div id="portao-ctas" hidden></div>
       <button type="button" id="btn-portao-recheck" class="btn btn-secondary">Já paguei — verificar de novo</button>
       <button type="button" id="btn-portao-sair" class="btn btn-ghost">Entrar com outra conta</button>
@@ -1027,6 +1019,11 @@ window.VD_TRILHA_URL = "direito";
                    cancelar quando renovacaoAtiva é true — nem todo plano tem o que
                    cancelar (ver o comentário de julgar() em assinatura.js). -->
               <div id="assinatura-perfil-container"></div>
+              <div class="perfil-box" id="perfil-feedback-box">
+                <div class="perfil-box-titulo">Enviar feedback</div>
+                <div class="perfil-box-nota">Conte o que travou, o que faltou ou o que funcionou. Vai direto para quem cuida do app.</div>
+                <div id="perfil-feedback" class="q-report"></div>
+              </div>
               <div class="perfil-box perfil-box-perigo">
                 <div class="perfil-box-titulo">Zona de perigo</div>
                 <div class="perfil-box-nota">Reiniciar apaga respostas, ofensiva e score projetado desta trilha.</div>

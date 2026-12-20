@@ -154,6 +154,7 @@
   function fecharBanner() {
     var el = document.getElementById("consent-ads");
     if (el && el.parentNode) el.parentNode.removeChild(el);
+    document.body.classList.remove("tem-consent-ads");
   }
 
   function aceitar() { grava("sim"); fecharBanner(); carregarPixel(); ligarFunil(); }
@@ -203,6 +204,7 @@
     caixa.appendChild(texto);
     caixa.appendChild(botoes);
     document.body.appendChild(caixa);
+    document.body.classList.add("tem-consent-ads");
   }
 
   function iniciar() {

@@ -781,19 +781,75 @@
     return raiz + id + "/";
   }
 
+  // Os cinco arquivos do Dia 1: sem eles não há plano, teoria nem vídeo.
+  // Flashcards, obras, redações e dissertativas entram sob demanda — cada
+  // um pesa, e a primeira tela não os usa.
+  const ARQUIVOS_ESSENCIAIS = [
+    "subtopics", "priority-weights", "bundle", "theory", "video-topics",
+  ];
+
+  const GRUPOS_SOB_DEMANDA = {
+    flashcards: ["flashcards"],
+    cards: ["flashcards", "obras"],
+    obras: ["obras", "obras-questoes"],
+    redacoes: ["redacoes"],
+    dissertativas: ["dissertativas", "dissertativas-matematica"],
+  };
+
+  // chave "trilha::arquivo" → Promise. Cada arquivo entra no máximo uma vez
+  // por sessão; um segundo pedido espera o mesmo download.
+  const cargas = {};
+
+  function nomeDe(item) { return typeof item === "string" ? item : item.nome; }
+
+  function itemPorNome(cfg, nome) {
+    for (let i = 0; i < cfg.arquivos.length; i++) {
+      if (nomeDe(cfg.arquivos[i]) === nome) return cfg.arquivos[i];
+    }
+    return null;
+  }
+
+  // Carrega UM arquivo de dados, com cache. Script criado por JS é "async"
+  // por padrão, e async NÃO garante ordem: `script.async = false` restaura
+  // a ordem de inserção. Falha apaga o cache para a aba poder tentar de novo.
+  function carregarUm(id, item, semCache) {
+    const cfg = window.VD_TRILHAS[id];
+    const nome = nomeDe(item);
+    const chave = id + "::" + nome;
+    if (!semCache && cargas[chave]) return cargas[chave];
+
+    const pedido = new Promise(function (resolve, reject) {
+      const dir = (typeof item === "object" && item.dir) || cfg.dataDir;
+      const el = document.createElement("script");
+      el.src = dir + nome + ".js?d=" + DATA_VERSION;
+      el.async = false;
+      el.onload = function () { resolve(nome); };
+      el.onerror = function () {
+        if (!semCache) delete cargas[chave];
+        reject(new Error("não consegui carregar " + nome + ".js da trilha " + id));
+      };
+      document.head.appendChild(el);
+    });
+    if (!semCache) cargas[chave] = pedido;
+    return pedido;
+  }
+
+  function carregarLista(id, lista, semCache) {
+    const cfg = window.VD_TRILHAS[id];
+    if (!lista.length) return Promise.resolve(cfg);
+    // Encadeia na ordem declarada: priority-weights precisa de subtopics,
+    // e o cache devolve na hora o que o boot já baixou.
+    return lista.reduce(function (p, item) {
+      return p.then(function () { return carregarUm(id, item, semCache); });
+    }, Promise.resolve()).then(function () { return cfg; });
+  }
+
   // Carrega os <script> de dados da trilha.
   //
-  // Detalhe que importa: script criado por JS é "async" por padrão, e async
-  // NÃO garante ordem de execução. priority-weights.js precisa rodar depois de
-  // subtopics.js, e bundle.js é o maior arquivo do projeto — deixar a ordem ao
-  // acaso produziria um app que sobe com metade dos dados, de forma
-  // intermitente e difícil de reproduzir. `script.async = false` restaura a
-  // ordem de inserção mantendo o download em paralelo.
-  //
-  // `apenas` (opcional) restringe a um subconjunto de `cfg.arquivos`, na ordem
-  // declarada lá. Serve à busca entre trilhas, que precisa do banco de questões
-  // da outra trilha mas não da teoria, dos flashcards nem das redações dela.
-  function carregar(id, apenas) {
+  // Sem `apenas`, o boot pede só os cinco essenciais do Dia 1. `apenas`
+  // restringe a um subconjunto de `cfg.arquivos` — a busca entre trilhas
+  // usa isso para pegar subtopics+bundle da outra trilha.
+  function carregar(id, apenas, opcoes) {
     if (!ehValida(id)) return Promise.reject(new Error("trilha desconhecida: " + id));
     const cfg = window.VD_TRILHAS[id];
     // Um item de `arquivos` é o NOME do arquivo, e ele é buscado no dataDir da
@@ -802,33 +858,36 @@
     // com obras.js: a lista de repertório é a mesma de Direito, e copiá-la
     // seria 871 KB duplicados duas vezes, que sairiam de sincronia na primeira
     // correção feita num dos lados.
-    const nomeDe = function (item) { return typeof item === "string" ? item : item.nome; };
     const lista = apenas
       ? cfg.arquivos.filter(function (i) { return apenas.indexOf(nomeDe(i)) !== -1; })
-      : cfg.arquivos;
+      : cfg.arquivos.filter(function (i) { return ARQUIVOS_ESSENCIAIS.indexOf(nomeDe(i)) !== -1; });
+    return carregarLista(id, lista, opcoes && opcoes.semCache);
+  }
 
-    return new Promise(function (resolve, reject) {
-      let restantes = lista.length;
-      if (restantes === 0) return resolve(cfg);
+  // Garante o grupo pedido pela aba/feature. Arquivo que a trilha não tem
+  // (Engenharia sem redações, por exemplo) simplesmente não entra na lista.
+  function idAtual() {
+    const v = localStorage.getItem(LS_TRILHA);
+    return ehValida(v) ? v : null;
+  }
 
-      lista.forEach(function (item) {
-        const nome = nomeDe(item);
-        const dir = (typeof item === "object" && item.dir) || cfg.dataDir;
-        const el = document.createElement("script");
-        el.src = dir + nome + ".js?d=" + DATA_VERSION;
-        el.async = false; // preserva a ordem declarada em `arquivos`
-        el.onload = function () {
-          restantes -= 1;
-          if (restantes === 0) resolve(cfg);
-        };
-        el.onerror = function () {
-          // Falhar alto e cedo: um app que sobe sem o banco de questões parece
-          // funcionar e depois mostra dias vazios, o que é pior do que um erro.
-          reject(new Error("não consegui carregar " + nome + ".js da trilha " + id));
-        };
-        document.head.appendChild(el);
-      });
+  function garantir(grupo) {
+    const id = idAtual();
+    if (!ehValida(id)) return Promise.reject(new Error("nenhuma trilha ativa"));
+    const cfg = window.VD_TRILHAS[id];
+    const nomes = GRUPOS_SOB_DEMANDA[grupo] || [grupo];
+    const lista = [];
+    nomes.forEach(function (nome) {
+      const item = itemPorNome(cfg, nome);
+      if (item) lista.push(item);
     });
+    return carregarLista(id, lista);
+  }
+
+  function temArquivo(nome) {
+    const id = idAtual();
+    if (!ehValida(id)) return false;
+    return !!itemPorNome(window.VD_TRILHAS[id], nome);
   }
 
   // Os globais que um arquivo de dados sobrescreve por nome fixo. É esta lista
@@ -868,7 +927,10 @@
       return colhido;
     }
 
-    return carregar(id, ["subtopics", "bundle"]).then(devolver, function (err) {
+    // semCache: o script PRECISA reescrever os globais para a colheita.
+    // Com cache, a segunda chamada resolveria sem executar de novo e
+    // devolveria o banco da trilha ativa como se fosse o da outra.
+    return carregar(id, ["subtopics", "bundle"], { semCache: true }).then(devolver, function (err) {
       // Mesmo no erro os globais voltam: um arquivo pode ter entrado antes de
       // outro falhar, e sair daqui com o banco da outra trilha no lugar do
       // ativo seria pior do que não ter busca.
@@ -956,6 +1018,8 @@
     },
 
     carregar: carregar,
+    garantir: garantir,
+    temArquivo: temArquivo,
     carregarSecundaria: carregarSecundaria,
     carregarExtra: carregarExtra,
 

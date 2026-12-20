@@ -5644,12 +5644,11 @@
 
   // ---------- A caixa "Minha assinatura", na aba de Perfil ----------
   //
-  // Não existe API confirmada da Cakto para cancelar uma assinatura por trás
-  // do nosso servidor — o spec público deles (mintlify) é um exemplo de
-  // template, nunca preenchido com a API real. Quem cancela de verdade é o
-  // PRÓPRIO comprador, dentro da conta dele na Cakto, em "Minhas Assinaturas".
-  // Este botão não pula essa etapa: ele leva até lá e explica o caminho, em
-  // vez de fingir que o clique aqui já cancelou algo.
+  // Quem cancela de verdade é o próprio comprador, na conta dele no Mercado
+  // Pago, em Assinaturas. Este botão não pula essa etapa: ele leva até lá e
+  // explica o caminho, em vez de fingir que o clique aqui já cancelou algo.
+  // Assinaturas antigas da Cakto continuam no painel dela até o fim da troca.
+  const MP_ASSINATURAS_URL = "https://www.mercadopago.com.br/subscriptions";
   const CAKTO_LOGIN_URL = "https://app.cakto.com.br/auth/login";
 
   function renderAssinaturaPerfil() {
@@ -5704,18 +5703,28 @@
       instrucoes.className = "perfil-box-nota assinatura-cancelar-passos";
       instrucoes.hidden = true;
       instrucoes.innerHTML =
-        "Quem cobra é a Cakto, e é lá que se cancela — não tem como fazer isso por aqui. " +
-        "Entre com o e-mail ou telefone que você usou na hora de assinar, abra " +
-        "<strong>Minhas Assinaturas</strong>, toque nos três pontinhos ao lado da sua " +
-        "assinatura do sagax e escolha <strong>Cancelar</strong>. Isso não corta seu acesso " +
-        "agora: você continua estudando normalmente até " + dataExpira + ".";
+        "Quem cobra é o Mercado Pago, e é lá que se cancela — não tem como fazer isso por aqui. " +
+        "Entre na sua conta, abra <strong>Assinaturas</strong>, escolha a do sagax e cancele. " +
+        "Isso não corta seu acesso agora: você continua estudando normalmente até " +
+        dataExpira + ". Se a sua mensalidade ainda é cobrada pela Cakto, o cancelamento " +
+        "continua no painel dela, em Minhas Assinaturas.";
 
       const link = document.createElement("a");
       link.className = "btn btn-primary";
-      link.href = CAKTO_LOGIN_URL;
+      link.href = MP_ASSINATURAS_URL;
       link.target = "_blank";
       link.rel = "noopener";
-      link.textContent = "Abrir a Cakto";
+      link.textContent = "Abrir o Mercado Pago";
+
+      const linkCakto = document.createElement("a");
+      linkCakto.className = "btn btn-secondary";
+      linkCakto.href = CAKTO_LOGIN_URL;
+      linkCakto.target = "_blank";
+      linkCakto.rel = "noopener";
+      linkCakto.textContent = "Assinatura antiga na Cakto";
+      linkCakto.style.display = "inline-block";
+      linkCakto.style.marginTop = "8px";
+      linkCakto.style.marginLeft = "8px";
       // display inline-block explícito: fora de #view-assinatura não existe
       // regra que tire a âncora do display:inline padrão, e um botão inline
       // não centra o padding/borda direito (mesmo motivo do .btn-link).
@@ -5730,6 +5739,7 @@
       box.appendChild(instrucoes);
       instrucoes.appendChild(document.createElement("br"));
       instrucoes.appendChild(link);
+      instrucoes.appendChild(linkCakto);
     }
 
     container.appendChild(box);

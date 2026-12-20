@@ -56,7 +56,10 @@
       "node_modules",
       ".git",
       "firebase-debug.log",
-      "firebase-debug.*.log"
+      "firebase-debug.*.log",
+      "**/*.test.js",
+      "scripts",
+      "mp-memoria.js"
     ]
   },
   "hosting": {

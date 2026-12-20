@@ -19,11 +19,11 @@
 //        URIs. Esse é sobre PARA ONDE o Google devolve, e é o authDomain de
 //        firebase-init.js. Sem ele, o Google recusa com redirect_uri_mismatch.
 
-import { auth } from "./firebase-init.js?v=61";
-import "./sync.js?v=61"; // define window.VD_SYNC
-import "./feedback.js?v=61"; // define window.VD_FEEDBACK
-import "./ia.js?v=61"; // define window.VD_IA (correção das dissertativas e redações)
-import "./assinatura.js?v=61"; // define window.VD_ASSINATURA (o portão)
+import { auth } from "./firebase-init.js?v=62";
+import "./sync.js?v=62"; // define window.VD_SYNC
+import "./feedback.js?v=62"; // define window.VD_FEEDBACK
+import "./ia.js?v=62"; // define window.VD_IA (correção das dissertativas e redações)
+import "./assinatura.js?v=62"; // define window.VD_ASSINATURA (o portão)
 import {
   GoogleAuthProvider,
   signInWithPopup,
@@ -59,7 +59,13 @@ const btnVoltarLanding = document.getElementById("btn-voltar-landing");
 // _textoDaFaixa vai junto para verificação: é a função que decide o que a
 // pessoa lê sobre o próprio acesso, e ela tem casos de véspera que só se
 // conferem chamando (mesma ideia dos _ de admin.js).
-window.VD_AUTH = { user: null, auth: auth, _textoDaFaixa: textoDaFaixa };
+window.VD_AUTH = {
+  user: null,
+  auth: auth,
+  _textoDaFaixa: textoDaFaixa,
+  _montarCtasDePlano: montarCtasDePlano,
+  _iniciarCheckout: iniciarCheckout,
+};
 
 // O veredito do portão de quem entrou. É dele que a faixa de acesso tira o
 // que dizer: quantos dias faltam de teste, ou quando a assinatura vence.
@@ -371,30 +377,87 @@ function mostrarFaixaDeAcesso() {
   faixa.hidden = false;
 }
 
-// Cria um <a class="btn"> por plano dentro do container, na ordem de
+// Cria um <button class="btn"> por plano dentro do container, na ordem de
 // window.VD_ASSINATURA.planos (90 dias primeiro, mensal depois — a mesma
 // ordem em que o preço é anunciado em toda parte). Reaproveitado pela faixa
 // e pelo muro porque as duas telas fazem exatamente a mesma pergunta
-// ("qual plano?"), só que com botões de cor diferente. Sem URL de checkout
-// nenhum plano aparece: um botão que não leva a lugar nenhum é pior que
-// botão nenhum, justamente na tela onde a pessoa está tentando pagar.
+// ("qual plano?"), só que com botões de cor diferente.
+//
+// O clique NÃO abre uma URL fixa. Pede um init_point à Cloud Function,
+// mandando o ID token da conta Google: o pagamento fica amarrado ao e-mail
+// de quem está logado, e o webhook libera assinaturas/{email} certo.
 function montarCtasDePlano(container, verbo, classesPorOrdem) {
   if (!container) return;
   container.innerHTML = "";
   const planos = (window.VD_ASSINATURA && window.VD_ASSINATURA.planos) || [];
 
   planos.forEach((plano, i) => {
-    if (!plano.checkoutUrl) return;
-    const a = document.createElement("a");
-    a.className = "btn " + (classesPorOrdem[i] || classesPorOrdem[classesPorOrdem.length - 1]);
-    a.href = plano.checkoutUrl;
-    a.target = "_blank";
-    a.rel = "noopener";
-    a.textContent = plano.id === "mensal"
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn " + (classesPorOrdem[i] || classesPorOrdem[classesPorOrdem.length - 1]);
+    btn.textContent = plano.id === "mensal"
       ? verbo + " — " + plano.valor + "/mês"
       : verbo + " — " + plano.periodo + " por " + plano.valor;
-    container.appendChild(a);
+    btn.addEventListener("click", () => iniciarCheckout(plano, btn, container));
+    container.appendChild(btn);
   });
+}
+
+function caixaDeErroDoCheckout(container) {
+  const pai = container && container.parentNode;
+  if (!pai) return null;
+  let caixa = pai.querySelector(".checkout-erro");
+  if (caixa) return caixa;
+  caixa = document.createElement("p");
+  caixa.className = "checkout-erro";
+  caixa.hidden = true;
+  container.insertAdjacentElement("afterend", caixa);
+  return caixa;
+}
+
+function mostrarErroCheckout(container, texto) {
+  const caixa = caixaDeErroDoCheckout(container);
+  if (!caixa) return;
+  caixa.textContent = texto || "";
+  caixa.hidden = !texto;
+}
+
+async function iniciarCheckout(plano, botao, container) {
+  const user = (window.VD_AUTH && window.VD_AUTH.user) || auth.currentUser;
+  const endpoint = window.VD_ASSINATURA && window.VD_ASSINATURA.checkoutEndpoint;
+  if (!user || !endpoint) {
+    mostrarErroCheckout(container, "Entre na sua conta para assinar.");
+    return;
+  }
+
+  const textoOriginal = botao.textContent;
+  botao.disabled = true;
+  botao.textContent = "Abrindo o checkout…";
+  mostrarErroCheckout(container, "");
+
+  try {
+    const token = await user.getIdToken();
+    const resposta = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + token,
+      },
+      body: JSON.stringify({ plano: plano.id, email: user.email || "" }),
+    });
+    const dados = await resposta.json().catch(() => ({}));
+    if (!resposta.ok || !dados.init_point) {
+      throw new Error((dados && dados.erro) || "checkout indisponivel");
+    }
+    window.location.href = dados.init_point;
+  } catch (err) {
+    botao.disabled = false;
+    botao.textContent = textoOriginal;
+    mostrarErroCheckout(
+      container,
+      "Não foi possível abrir o pagamento agora. Tente de novo em instantes."
+    );
+  }
 }
 
 // Devolve o que a faixa diz hoje, ou "" para não aparecer.
@@ -565,13 +628,13 @@ function mostrarPortao(acesso) {
   document.getElementById("portao-texto").textContent = texto;
   document.getElementById("portao-email").textContent = acesso.email || "—";
 
-  // Os botões de assinar só aparecem quando há para onde mandar. Sem URL de
-  // checkout, um botão "Assinar" que não leva a nada é pior do que a ausência
-  // dele — esta é justamente a tela onde a pessoa está tentando te pagar.
+  // Os botões de assinar pedem o checkout na hora. Sem endpoint, um botão
+  // "Assinar" que não leva a nada é pior do que a ausência dele — esta é
+  // justamente a tela onde a pessoa está tentando te pagar.
   const ctas = document.getElementById("portao-ctas");
-  const planosComCheckout = ((window.VD_ASSINATURA && window.VD_ASSINATURA.planos) || [])
-    .filter((p) => p.checkoutUrl);
-  const temCta = Boolean(t.mostrarCta) && planosComCheckout.length > 0;
+  const temCheckout = Boolean(window.VD_ASSINATURA && window.VD_ASSINATURA.checkoutEndpoint);
+  const planos = (window.VD_ASSINATURA && window.VD_ASSINATURA.planos) || [];
+  const temCta = Boolean(t.mostrarCta) && temCheckout && planos.length > 0;
   if (temCta) {
     montarCtasDePlano(ctas, "Assinar", ["btn-primary", "btn-secondary"]);
   } else if (ctas) {

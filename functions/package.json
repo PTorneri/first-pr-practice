@@ -3,6 +3,9 @@
   "description": "Webhook de pagamento do sagax (ver index.js)",
   "private": true,
   "main": "index.js",
+  "scripts": {
+    "test": "node --test tiktok.test.js mercadopago.test.js"
+  },
   "engines": {
     "node": "22"
   },

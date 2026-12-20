@@ -1,0 +1,510 @@
+// Testes do checkout e do webhook do Mercado Pago.
+//
+// Rodar:  cd functions && node --test mercadopago.test.js
+//
+// Sem rede e sem emulador: fetch e Firestore entram falsos. Os e-mails daqui
+// são fixtures de teste, não contas reais.
+
+const test = require("node:test");
+const assert = require("node:assert");
+const crypto = require("crypto");
+const {
+  verificarAssinatura,
+  montarManifesto,
+  tratarCheckout,
+  tratarWebhook,
+  codificarEmailCheckoutPro,
+  decodificarEmailCheckoutPro,
+  PLANO_NOVENTA,
+  PLANO_MENSAL,
+} = require("./mercadopago");
+const { criarDbMemoria } = require("./mp-memoria");
+
+const SEGREDO = "webhook-secret-de-teste";
+const TOKEN = "access-token-de-teste";
+const EMAIL = "aluno.fixture@example.com";
+
+function assinar({ dataId, requestId, ts, secret }) {
+  const manifesto = montarManifesto({ dataId, requestId, ts });
+  const v1 = crypto.createHmac("sha256", secret).update(manifesto).digest("hex");
+  return "ts=" + ts + ",v1=" + v1;
+}
+
+function reqWebhook({ topico, dataId, bodyExtra }) {
+  const ts = "1704908010";
+  const requestId = "req-1";
+  return {
+    method: "POST",
+    query: { "data.id": dataId, type: topico },
+    headers: {
+      "x-request-id": requestId,
+      "x-signature": assinar({
+        dataId: dataId,
+        requestId: requestId,
+        ts: ts,
+        secret: SEGREDO,
+      }),
+    },
+    body: Object.assign(
+      { type: topico, data: { id: dataId } },
+      bodyExtra || {}
+    ),
+  };
+}
+
+function resFake() {
+  const out = { statusCode: 0, body: null, headers: {} };
+  return {
+    out: out,
+    status(code) {
+      out.statusCode = code;
+      return this;
+    },
+    set(k, v) {
+      out.headers[k] = v;
+      return this;
+    },
+    send(body) {
+      out.body = body;
+      return this;
+    },
+    json(body) {
+      out.body = body;
+      return this;
+    },
+  };
+}
+
+function depsBase(db, fetchImpl) {
+  return {
+    db: db,
+    fetchImpl: fetchImpl,
+    getAccessToken: () => TOKEN,
+    getWebhookSecret: () => SEGREDO,
+    getPlanId: () => "",
+    verifyIdToken: async () => ({
+      email: EMAIL,
+      email_verified: true,
+      uid: "uid-fixture",
+    }),
+    agora: Date.parse("2026-12-20T12:00:00.000Z"),
+    logger: { warn() {}, error() {}, info() {} },
+  };
+}
+
+// ---------- x-signature ----------
+
+test("assinatura válida confere com ts, v1, data.id e x-request-id", () => {
+  const dataId = "999999999";
+  const requestId = "bb56a2f1-6aae-46ac-982e-9dcd3581d08e";
+  const ts = "1704908010";
+  const xSignature = assinar({ dataId, requestId, ts, secret: SEGREDO });
+  assert.equal(
+    verificarAssinatura({
+      xSignature,
+      xRequestId: requestId,
+      dataId,
+      secret: SEGREDO,
+    }),
+    true
+  );
+});
+
+test("assinatura recusa v1 adulterado", () => {
+  const ok = verificarAssinatura({
+    xSignature: "ts=1704908010,v1=00",
+    xRequestId: "req",
+    dataId: "1",
+    secret: SEGREDO,
+  });
+  assert.equal(ok, false);
+});
+
+test("assinatura recusa segredo vazio", () => {
+  const dataId = "abc123";
+  const requestId = "r";
+  const ts = "1";
+  const xSignature = assinar({ dataId, requestId, ts, secret: SEGREDO });
+  assert.equal(
+    verificarAssinatura({
+      xSignature,
+      xRequestId: requestId,
+      dataId,
+      secret: "",
+    }),
+    false
+  );
+});
+
+test("data.id alfanumérico entra em minúsculas no manifesto", () => {
+  const manifesto = montarManifesto({
+    dataId: "AbC123",
+    requestId: "rid",
+    ts: "9",
+  });
+  assert.equal(manifesto, "id:abc123;request-id:rid;ts:9;");
+});
+
+test("segmento ausente sai do manifesto", () => {
+  assert.equal(
+    montarManifesto({ dataId: "", requestId: "rid", ts: "9" }),
+    "request-id:rid;ts:9;"
+  );
+});
+
+test("e-mail do Checkout Pro cabe em hex e volta normalizado", () => {
+  const hex = codificarEmailCheckoutPro(EMAIL);
+  assert.match(hex, /^[0-9a-f]+$/);
+  assert.equal(hex.length <= 64, true);
+  assert.equal(decodificarEmailCheckoutPro(hex), EMAIL);
+});
+
+// ---------- checkout ----------
+
+test("checkout 90 dias exige token e devolve init_point", async () => {
+  const db = criarDbMemoria();
+  let preferencia = null;
+  const fetchImpl = async (url, opcoes) => {
+    preferencia = { url, body: JSON.parse(opcoes.body), auth: opcoes.headers.Authorization };
+    return {
+      ok: true,
+      status: 201,
+      text: async () =>
+        JSON.stringify({
+          id: "pref-1",
+          init_point: "https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=pref-1",
+        }),
+    };
+  };
+
+  const req = {
+    method: "POST",
+    headers: { authorization: "Bearer jwt-fixture", origin: "https://sagaxedu.com.br" },
+    body: { plano: "noventa", email: "outro@example.com" },
+  };
+  const res = resFake();
+  await tratarCheckout(req, res, depsBase(db, fetchImpl));
+
+  assert.equal(res.out.statusCode, 200);
+  assert.equal(
+    res.out.body.init_point,
+    "https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=pref-1"
+  );
+  assert.equal(preferencia.url, "https://api.mercadopago.com/checkout/preferences");
+  assert.equal(preferencia.auth, "Bearer " + TOKEN);
+  assert.equal(preferencia.body.metadata.email, EMAIL);
+  assert.equal(preferencia.body.metadata.plano, "noventa");
+  assert.equal(preferencia.body.payer.email, EMAIL);
+  assert.equal(preferencia.body.items[0].unit_price, PLANO_NOVENTA.valor);
+  assert.equal(preferencia.body.items[0].id, PLANO_NOVENTA.oferta);
+  // O corpo do cliente não escolhe o e-mail: vale o do token.
+  assert.notEqual(preferencia.body.metadata.email, "outro@example.com");
+});
+
+test("checkout mensal cria preapproval pending e devolve init_point", async () => {
+  const db = criarDbMemoria();
+  let enviado = null;
+  const fetchImpl = async (url, opcoes) => {
+    enviado = { url, body: JSON.parse(opcoes.body) };
+    return {
+      ok: true,
+      status: 201,
+      text: async () =>
+        JSON.stringify({
+          id: "pre-1",
+          init_point: "https://www.mercadopago.com.br/subscriptions/checkout?preapproval_id=pre-1",
+        }),
+    };
+  };
+
+  const req = {
+    method: "POST",
+    headers: { authorization: "Bearer jwt-fixture" },
+    body: { plano: "mensal" },
+  };
+  const res = resFake();
+  await tratarCheckout(req, res, depsBase(db, fetchImpl));
+
+  assert.equal(res.out.statusCode, 200);
+  assert.match(res.out.body.init_point, /preapproval_id=pre-1/);
+  assert.equal(enviado.url, "https://api.mercadopago.com/preapproval");
+  assert.equal(enviado.body.status, "pending");
+  assert.equal(enviado.body.payer_email, EMAIL);
+  assert.equal(enviado.body.auto_recurring.transaction_amount, PLANO_MENSAL.valor);
+  assert.equal(enviado.body.external_reference.indexOf("@"), -1);
+  const gravado = db._docs["mpReferencias/" + enviado.body.external_reference];
+  assert.equal(gravado.email, EMAIL);
+  assert.equal(gravado.plano, "mensal");
+});
+
+test("checkout sem Authorization devolve 401", async () => {
+  const res = resFake();
+  await tratarCheckout(
+    { method: "POST", headers: {}, body: { plano: "noventa" } },
+    res,
+    depsBase(criarDbMemoria(), async () => {
+      throw new Error("nao deveria chamar");
+    })
+  );
+  assert.equal(res.out.statusCode, 401);
+});
+
+test("checkout com plano inválido devolve 400", async () => {
+  const res = resFake();
+  await tratarCheckout(
+    {
+      method: "POST",
+      headers: { authorization: "Bearer jwt-fixture" },
+      body: { plano: "anual" },
+    },
+    res,
+    depsBase(criarDbMemoria(), async () => {
+      throw new Error("nao deveria chamar");
+    })
+  );
+  assert.equal(res.out.statusCode, 400);
+});
+
+// ---------- webhook ----------
+
+function fetchPorCaminho(mapa) {
+  return async (url) => {
+    const caminho = url.replace("https://api.mercadopago.com", "");
+    const json = mapa[caminho];
+    if (!json) {
+      return { ok: false, status: 404, text: async () => "{}" };
+    }
+    return { ok: true, status: 200, text: async () => JSON.stringify(json) };
+  };
+}
+
+test("webhook recusa x-signature inválida", async () => {
+  const res = resFake();
+  await tratarWebhook(
+    {
+      method: "POST",
+      query: { "data.id": "1" },
+      headers: { "x-signature": "ts=1,v1=abcd", "x-request-id": "r" },
+      body: { type: "payment", data: { id: "1" } },
+    },
+    res,
+    depsBase(criarDbMemoria(), async () => {
+      throw new Error("nao deveria buscar");
+    })
+  );
+  assert.equal(res.out.statusCode, 401);
+});
+
+test("pagamento aprovado de 90 dias libera 90 dias", async () => {
+  const db = criarDbMemoria();
+  const hex = codificarEmailCheckoutPro(EMAIL);
+  const fetchImpl = fetchPorCaminho({
+    "/v1/payments/pay-90": {
+      id: "pay-90",
+      status: "approved",
+      transaction_amount: 49.99,
+      external_reference: hex,
+      metadata: { email: EMAIL, plano: "noventa" },
+      payer: { email: "pagador.mp@example.com" },
+      additional_info: { items: [{ id: "plano-90-dias" }] },
+    },
+  });
+
+  const res = resFake();
+  await tratarWebhook(reqWebhook({ topico: "payment", dataId: "pay-90" }), res, depsBase(db, fetchImpl));
+
+  assert.equal(res.out.statusCode, 200);
+  assert.equal(res.out.body, "aplicado");
+  const ass = db._docs["assinaturas/" + EMAIL];
+  assert.equal(ass.ativa, true);
+  assert.equal(ass.plano, "90 dias");
+  assert.equal(ass.liberadoPor, "webhook:mercadopago");
+  const marca = db._docs["webhooksProcessados/mp:pay-90:payment.approved"];
+  assert.equal(marca.acao, "liberar");
+  assert.equal(marca.primeiraCompra, true);
+  assert.equal(marca.oferta, "plano-90-dias");
+});
+
+test("assinatura autorizada libera o plano mensal", async () => {
+  const db = criarDbMemoria();
+  await db.collection("mpReferencias").doc("sgxabc").set({
+    email: EMAIL,
+    plano: "mensal",
+  });
+  const fetchImpl = fetchPorCaminho({
+    "/preapproval/pre-ok": {
+      id: "pre-ok",
+      status: "authorized",
+      external_reference: "sgxabc",
+      payer_email: EMAIL,
+      next_payment_date: "2027-01-20T12:00:00.000Z",
+    },
+  });
+
+  const res = resFake();
+  await tratarWebhook(
+    reqWebhook({ topico: "subscription_preapproval", dataId: "pre-ok" }),
+    res,
+    depsBase(db, fetchImpl)
+  );
+
+  assert.equal(res.out.body, "aplicado");
+  const ass = db._docs["assinaturas/" + EMAIL];
+  assert.equal(ass.ativa, true);
+  assert.equal(ass.plano, "mensal");
+  assert.equal(ass.renovacaoAtiva, true);
+  assert.equal(ass.assinaturaId, "pre-ok");
+});
+
+test("cobrança recorrente renovada atualiza expiraEm", async () => {
+  const db = criarDbMemoria();
+  await db.collection("assinaturas").doc(EMAIL).set({
+    ativa: true,
+    plano: "mensal",
+    liberadoEm: 1,
+    renovacaoAtiva: true,
+    expiraEm: 1,
+  });
+  await db.collection("mpReferencias").doc("sgxabc").set({ email: EMAIL, plano: "mensal" });
+
+  const fetchImpl = fetchPorCaminho({
+    "/authorized_payments/inv-2": {
+      id: "inv-2",
+      preapproval_id: "pre-ok",
+      status: "processed",
+      transaction_amount: 19.99,
+      external_reference: "sgxabc",
+      payment: { id: 55, status: "approved" },
+    },
+    "/preapproval/pre-ok": {
+      id: "pre-ok",
+      status: "authorized",
+      external_reference: "sgxabc",
+      payer_email: EMAIL,
+      next_payment_date: "2027-02-20T12:00:00.000Z",
+    },
+  });
+
+  const res = resFake();
+  await tratarWebhook(
+    reqWebhook({ topico: "subscription_authorized_payment", dataId: "inv-2" }),
+    res,
+    depsBase(db, fetchImpl)
+  );
+
+  assert.equal(res.out.body, "aplicado");
+  const ass = db._docs["assinaturas/" + EMAIL];
+  assert.equal(ass.ativa, true);
+  assert.equal(ass.plano, "mensal");
+  const marca = db._docs["webhooksProcessados/mp:inv-2:subscription_authorized_payment.processed"];
+  assert.equal(marca.primeiraCompra, false);
+  assert.equal(marca.acao, "assinatura-cobranca");
+});
+
+test("cancelamento da assinatura não corta o acesso já pago", async () => {
+  const db = criarDbMemoria();
+  const expira = Date.parse("2027-01-20T12:00:00.000Z");
+  await db.collection("assinaturas").doc(EMAIL).set({
+    ativa: true,
+    plano: "mensal",
+    renovacaoAtiva: true,
+    expiraEm: expira,
+    liberadoEm: 1,
+  });
+  await db.collection("mpReferencias").doc("sgxabc").set({ email: EMAIL });
+
+  const fetchImpl = fetchPorCaminho({
+    "/preapproval/pre-ok": {
+      id: "pre-ok",
+      status: "cancelled",
+      external_reference: "sgxabc",
+      payer_email: EMAIL,
+    },
+  });
+
+  const res = resFake();
+  await tratarWebhook(
+    reqWebhook({ topico: "subscription_preapproval", dataId: "pre-ok" }),
+    res,
+    depsBase(db, fetchImpl)
+  );
+
+  const ass = db._docs["assinaturas/" + EMAIL];
+  assert.equal(ass.ativa, true);
+  assert.equal(ass.expiraEm, expira);
+  assert.equal(ass.renovacaoAtiva, false);
+  assert.equal(ass.canceladoPor, "webhook:mercadopago:subscription_preapproval.cancelled");
+});
+
+test("reembolso revoga o acesso na hora", async () => {
+  const db = criarDbMemoria();
+  await db.collection("assinaturas").doc(EMAIL).set({
+    ativa: true,
+    plano: "90 dias",
+    liberadoEm: 1,
+    expiraEm: Date.now() + 86400000,
+  });
+  const fetchImpl = fetchPorCaminho({
+    "/v1/payments/pay-90": {
+      id: "pay-90",
+      status: "refunded",
+      transaction_amount: 49.99,
+      metadata: { email: EMAIL, plano: "noventa" },
+    },
+  });
+
+  const res = resFake();
+  await tratarWebhook(reqWebhook({ topico: "payment", dataId: "pay-90" }), res, depsBase(db, fetchImpl));
+
+  assert.equal(db._docs["assinaturas/" + EMAIL].ativa, false);
+  assert.equal(
+    db._docs["webhooksProcessados/mp:pay-90:payment.refunded"].acao,
+    "revogar"
+  );
+});
+
+test("chargeback revoga o acesso na hora", async () => {
+  const db = criarDbMemoria();
+  await db.collection("assinaturas").doc(EMAIL).set({
+    ativa: true,
+    plano: "mensal",
+    liberadoEm: 1,
+  });
+  const fetchImpl = fetchPorCaminho({
+    "/v1/payments/pay-cb": {
+      id: "pay-cb",
+      status: "charged_back",
+      transaction_amount: 19.99,
+      metadata: { email: EMAIL, plano: "mensal" },
+    },
+  });
+
+  const res = resFake();
+  await tratarWebhook(reqWebhook({ topico: "payment", dataId: "pay-cb" }), res, depsBase(db, fetchImpl));
+  assert.equal(db._docs["assinaturas/" + EMAIL].ativa, false);
+});
+
+test("reenvio do mesmo evento é idempotente e não soma prazo", async () => {
+  const db = criarDbMemoria();
+  const fetchImpl = fetchPorCaminho({
+    "/v1/payments/pay-90": {
+      id: "pay-90",
+      status: "approved",
+      transaction_amount: 49.99,
+      metadata: { email: EMAIL, plano: "noventa" },
+      additional_info: { items: [{ id: "plano-90-dias" }] },
+    },
+  });
+  const deps = depsBase(db, fetchImpl);
+
+  const res1 = resFake();
+  await tratarWebhook(reqWebhook({ topico: "payment", dataId: "pay-90" }), res1, deps);
+  const expira1 = db._docs["assinaturas/" + EMAIL].expiraEm;
+
+  const res2 = resFake();
+  await tratarWebhook(reqWebhook({ topico: "payment", dataId: "pay-90" }), res2, deps);
+
+  assert.equal(res1.out.body, "aplicado");
+  assert.equal(res2.out.body, "repetido");
+  assert.equal(db._docs["assinaturas/" + EMAIL].expiraEm, expira1);
+});

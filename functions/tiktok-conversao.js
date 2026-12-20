@@ -1,16 +1,18 @@
 // Manda a compra para o TikTok, para que a campanha otimize por venda e não
 // por clique.
 //
-// O checkout é da Cakto, num domínio que não é nosso, então um pixel no
-// navegador nunca veria esta conversão — o servidor é a única fonte possível.
+// O checkout é do Mercado Pago (e, na transição, ainda da Cakto), num domínio
+// que não é nosso, então um pixel no navegador nunca veria esta conversão — o
+// servidor é a única fonte possível.
 //
-// ---------- POR QUE ESTA FUNÇÃO É SEPARADA DO caktoWebhook ----------
+// ---------- POR QUE ESTA FUNÇÃO É SEPARADA DOS WEBHOOKS ----------
 //
 //   1. O caminho do pagamento não pode depender da API do TikTok. Chamar o
-//      TikTok dentro do onRequest atrasaria a resposta à Cakto, e a Cakto
-//      REENVIA quando não recebe 200 — um TikTok lento viraria cobrança
-//      duplicada. Seria criar, por causa de uma métrica de anúncio, exatamente
-//      o modo de falha que a idempotência do webhook existe para conter.
+//      TikTok dentro do onRequest atrasaria a resposta ao processador, e tanto
+//      a Cakto quanto o Mercado Pago REENVIAM quando não recebem 200 — um
+//      TikTok lento viraria cobrança duplicada. Seria criar, por causa de uma
+//      métrica de anúncio, exatamente o modo de falha que a idempotência do
+//      webhook existe para conter.
 //
 //   2. A idempotência vem de graça. webhooksProcessados/{chave} é criado uma
 //      única vez, dentro da transação do webhook, e nunca reescrito.

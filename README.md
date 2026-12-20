@@ -146,8 +146,9 @@ migração de usuários preservando UID. Ele não aparece para o usuário: quem 
   espelha na nuvem e mescla ao entrar
 - **Firestore `feedback`** — relatos de problema em questões, lidos pelo painel
 - **Assinatura** — [assinatura.js](vestibular-direito-v2/assinatura.js) é o portão de acesso.
-  São dois planos: mensal recorrente (R$ 19,99) e 90 dias avulsos (R$ 49,99), cobrados pela
-  Cakto. Quem libera e quem revoga é o webhook.
+  São dois planos: mensal recorrente (R$ 19,99) e 90 dias avulsos (R$ 49,99), cobrados pelo
+  Mercado Pago. Quem libera e quem revoga é o webhook. A Cakto permanece só para as
+  assinaturas mensais ainda ativas durante a troca.
 - **IA** — [ia.js](vestibular-direito-v2/ia.js), a correção das dissertativas e das redações
 
 As regras do Firestore versionadas estão em
@@ -156,11 +157,19 @@ referência, mas quem vale é o que está publicado no console. Ele guarda `COLE
 lugar do UID do dono, porque este repositório é público; o `firebase.json` aponta para o
 `firestore.rules.local`, que é gerado na máquina e fica fora do git.
 
-### O webhook de pagamento
+### O checkout e o webhook de pagamento
 
-[functions/index.js](functions/index.js) é o único servidor do projeto, e existe pelo
+[functions/](functions/) é o único servidor do projeto, e existe pelo
 **reembolso**: com liberação manual, quem pede reembolso continua entrando até alguém lembrar de
 cancelar. Nenhum humano lembra disso toda vez.
+
+O app pede um `init_point` a `criarCheckout` (ID token do Firebase). O plano de 90 dias
+abre o Checkout Pro; o mensal abre o checkout de assinatura. O webhook
+`mercadopagoWebhook` confere `x-signature`, busca o recurso na API e grava
+`assinaturas/{email}`. Os secrets `MP_ACCESS_TOKEN` e `MP_WEBHOOK_SECRET` ficam no
+Secret Manager. `MP_MONTHLY_PLAN_ID` só existe depois de
+`node functions/scripts/criar-plano-mensal.js`. A função `caktoWebhook` segue no ar
+enquanto houver mensalidade antiga.
 
 ## Ao publicar mudanças no v2
 
@@ -182,7 +191,7 @@ São **dois alvos de deploy, e eles não sobem juntos**:
 | o que mudou | como publica |
 |---|---|
 | o app ou os dados | `git push` na `main` → GitHub Pages ([.github/workflows/pages.yml](.github/workflows/pages.yml), ~25 s) |
-| `functions/index.js` | `firebase deploy --only functions` |
+| `functions/` | `firebase deploy --only functions` |
 | as regras do Firestore | `firebase deploy --only firestore:rules` |
 
 Mexeu só no app? `git push` basta. Mexeu na função? o push **não** a publica.

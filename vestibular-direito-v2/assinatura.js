@@ -3,8 +3,8 @@
 // Este arquivo responde uma pergunta só — "esta pessoa entra?" — e não sabe
 // nada sobre pagamento. Quem cobra é a plataforma de checkout; quem registra
 // que o pagamento existiu é o webhook (ou você, pelo painel). Aqui só se lê o
-// veredito. Essa separação é de propósito: trocar de Cakto para Asaas, ou
-// liberar alguém na mão, não deve tocar em uma linha de app.
+// veredito. Essa separação é de propósito: trocar de processador de pagamento,
+// ou liberar alguém na mão, não deve tocar em uma linha de app.
 //
 // Entra quem tem assinatura ativa OU quem ainda está nos 7 dias de teste — o
 // teste está mais abaixo e não custa nem leitura nem escrita.
@@ -43,7 +43,7 @@
 //      arquivo .local e por que o UID não entra no repositório.
 //   2. /assinaturas/{email} criado para as 8 contas que já usavam o app.
 //      Quatro delas já tinham o teste vencido e teriam batido no muro.
-//   3. Checkout no ar, com a URL em PLANO_NOVENTA.checkoutUrl.
+//   3. Checkout no ar: o botão pede um init_point à Cloud Function criarCheckout.
 //
 // PARA DESLIGAR: troque para false, commit, push. Conte uns 15 minutos até
 // chegar em todo mundo — o GitHub Pages publicar mais o cache de 10 minutos do
@@ -59,7 +59,7 @@
 // diagnóstico rodado por você NÃO prova que o caminho do aluno funciona. Quem
 // cobre esse caso é o ramo de permission-denied em verificar(), mais abaixo.
 
-import { db } from "./firebase-init.js?v=61";
+import { db } from "./firebase-init.js?v=62";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js";
 
 const PORTAO_ATIVO = true;
@@ -78,38 +78,30 @@ const PORTAO_ATIVO = true;
 // as duas divergirem, quem ganha é esta constante — e o HTML é o que o leitor
 // vê por alguns milissegundos, não o que fica.
 //
-// O plano de 90 dias é PAGAMENTO ÚNICO, e o "à vista" no valor não é enfeite:
-// o checkout cobra diferente conforme a forma de pagamento — R$ 49,99 no Pix
-// (os R$ 49 do produto mais R$ 0,99 de taxa de serviço da Cakto, repassada ao
-// comprador) e R$ 61,80 no cartão em 12x, com os juros da plataforma —
-// checkout conferido em 12/08/2026. Anunciar um número seco daria a entender
-// que ele é o total em qualquer caminho — e preço anunciado obriga. "à vista"
-// é a formulação padrão do comércio brasileiro exatamente para isto: diz o
-// piso e avisa que parcelar custa mais, sem precisar listar tabela. Se um dia
-// a taxa passar a ser absorvida na configuração da oferta, o Pix fecha em
-// R$ 49,00 redondo e só este valor muda.
+// O plano de 90 dias é PAGAMENTO ÚNICO no Checkout Pro (Pix ou cartão). O
+// "à vista" no valor não é enfeite: no cartão parcelado o total pode subir
+// com os juros da plataforma. Anunciar um número seco daria a entender que
+// ele é o total em qualquer caminho — e preço anunciado obriga. "à vista"
+// diz o piso e avisa que parcelar custa mais, sem listar tabela.
 //
-// O plano mensal é ASSINATURA RECORRENTE (Pix Automático ou cartão, cobrados
-// pela Cakto a cada 30 dias) e, ao contrário do de 90 dias, cobra o MESMO
-// valor pelos dois meios — checkout conferido em 12/08/2026: R$ 19,99 no Pix
-// Automático e 1x de R$ 19,99 no cartão. Sem tabela de parcelamento, então sem
-// "à vista" para qualificar: não existe um caminho mais caro para avisar.
+// O plano mensal é ASSINATURA RECORRENTE no Mercado Pago (Preapproval),
+// cobrada a cada mês. Sem tabela de parcelamento, então sem "à vista".
+//
+// Não há URL estática de checkout. Cada clique pede um init_point à função
+// criarCheckout, que amarra o pagamento ao e-mail da conta Google.
+const CHECKOUT_ENDPOINT =
+  "https://southamerica-east1-app-fgv-insper.cloudfunctions.net/criarCheckout";
+
 const PLANO_NOVENTA = {
   id: "noventa",
   periodo: "90 dias",
   valor: "R$ 49,99",
-  // Vazio? A tela do portão mostra o recado de que a assinatura ainda não
-  // abriu, em vez de um botão que não leva a lugar nenhum — um link quebrado
-  // nesta tela é pior que botão nenhum, porque é aqui que a pessoa está
-  // tentando te pagar.
-  checkoutUrl: "https://pay.cakto.com.br/gmrnc42_1031217",
 };
 
 const PLANO_MENSAL = {
   id: "mensal",
   periodo: "mês",
   valor: "R$ 19,99",
-  checkoutUrl: "https://pay.cakto.com.br/rddoaeh_1035086",
 };
 
 const PLANOS = [PLANO_NOVENTA, PLANO_MENSAL];
@@ -275,7 +267,7 @@ function julgar(dados) {
   const expiraEm = paraMillis(dados.expiraEm);
   const plano = dados.plano || "";
   // Só o webhook da assinatura recorrente escreve este campo (ver
-  // functions/index.js) — no plano de 90 dias ele nunca existe. É o que
+  // functions/) — no plano de 90 dias ele nunca existe. É o que
   // diferencia "tem uma renovação futura pra cancelar" de "não tem nada a
   // cancelar", sem depender do texto solto de `plano`.
   const renovacaoAtiva = dados.renovacaoAtiva === true;
@@ -419,6 +411,7 @@ window.VD_ASSINATURA = {
   verificar: verificar,
   diagnostico: diagnostico,
   planos: PLANOS,
+  checkoutEndpoint: CHECKOUT_ENDPOINT,
   ativo: PORTAO_ATIVO,
   chamada: chamada,
   testeDias: TESTE_DIAS,

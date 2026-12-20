@@ -37,7 +37,7 @@
 // inteiro — o log guardaria a credencial para sempre. Ver `semSegredo()`.
 
 const { onRequest } = require("firebase-functions/v2/https");
-const { defineSecret } = require("firebase-functions/params");
+const { defineSecret, defineString } = require("firebase-functions/params");
 const logger = require("firebase-functions/logger");
 // API modular, e não `require("firebase-admin").firestore()`: no
 // firebase-admin 14 o namespace antigo deixou de existir, e a forma legada
@@ -45,7 +45,9 @@ const logger = require("firebase-functions/logger");
 // de subir nada, que é o melhor lugar para falhar.
 const { initializeApp } = require("firebase-admin/app");
 const { getFirestore } = require("firebase-admin/firestore");
+const { getAuth } = require("firebase-admin/auth");
 const crypto = require("crypto");
+const mercadopago = require("./mercadopago");
 
 initializeApp();
 const db = getFirestore();
@@ -53,6 +55,16 @@ const db = getFirestore();
 // Guardado no Secret Manager, nunca no repositório (que é público) e nunca no
 // código. Definir com:  firebase functions:secrets:set CAKTO_SEGREDO
 const CAKTO_SEGREDO = defineSecret("CAKTO_SEGREDO");
+
+// Mercado Pago. Os dois secrets abaixo NUNCA entram no repositório.
+//   firebase functions:secrets:set MP_ACCESS_TOKEN
+//   firebase functions:secrets:set MP_WEBHOOK_SECRET
+// MP_MONTHLY_PLAN_ID nasce vazio: preencha depois de
+//   node functions/scripts/criar-plano-mensal.js
+// Planos criados no painel web do Mercado Pago não disparam webhook desta app.
+const MP_ACCESS_TOKEN = defineSecret("MP_ACCESS_TOKEN");
+const MP_WEBHOOK_SECRET = defineSecret("MP_WEBHOOK_SECRET");
+const MP_MONTHLY_PLAN_ID = defineString("MP_MONTHLY_PLAN_ID", { default: "" });
 
 const REGIAO = "southamerica-east1";
 const DIAS_POR_COMPRA = 90;
@@ -415,6 +427,50 @@ exports.caktoWebhook = onRequest(
       logger.error("[cakto] falha ao gravar", { evento, email, erro: err.message });
       res.status(500).send("erro ao gravar");
     }
+  }
+);
+
+// ---------- Mercado Pago (Checkout Pro + assinatura mensal) ----------
+//
+// Duas funções novas, públicas como o webhook da Cakto:
+//   criarCheckout       o app autenticado pede um init_point
+//   mercadopagoWebhook  o Mercado Pago avisa pagamento, assinatura e cobrança
+//
+// A caktoWebhook acima permanece para quem ainda renova por lá.
+
+function depsMercadoPago() {
+  return {
+    db: db,
+    logger: logger,
+    getAccessToken: () => MP_ACCESS_TOKEN.value(),
+    getWebhookSecret: () => MP_WEBHOOK_SECRET.value(),
+    getPlanId: () => MP_MONTHLY_PLAN_ID.value(),
+    verifyIdToken: (token) => getAuth().verifyIdToken(token),
+  };
+}
+
+exports.criarCheckout = onRequest(
+  {
+    region: REGIAO,
+    secrets: [MP_ACCESS_TOKEN],
+    maxInstances: 10,
+    invoker: "public",
+    cors: false,
+  },
+  async (req, res) => {
+    await mercadopago.tratarCheckout(req, res, depsMercadoPago());
+  }
+);
+
+exports.mercadopagoWebhook = onRequest(
+  {
+    region: REGIAO,
+    secrets: [MP_ACCESS_TOKEN, MP_WEBHOOK_SECRET],
+    maxInstances: 3,
+    invoker: "public",
+  },
+  async (req, res) => {
+    await mercadopago.tratarWebhook(req, res, depsMercadoPago());
   }
 );
 

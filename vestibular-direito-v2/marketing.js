@@ -78,8 +78,8 @@
   // compra.
   //
   // DUAS DESSAS QUATRO SÃO ANALOGIAS, e vale dizer isso em voz alta: a sagax
-  // não tem carrinho nem checkout próprio — o pagamento acontece na Cakto, em
-  // outro domínio. O que existe aqui é um clique em "Começar meu plano". Mapear
+  // não tem carrinho nem checkout próprio — o pagamento acontece no Mercado
+  // Pago, em outro domínio. O que existe aqui é um clique em "Começar meu plano". Mapear
   // isso em AddToCart e InitiateCheckout é prática comum e o TikTok trata esses
   // eventos como sinal de otimização, não como contabilidade — mas não é
   // literal, e quem ler este arquivo daqui a um ano merece saber.

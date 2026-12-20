@@ -14,6 +14,10 @@ vestibular-medicina/txt/
 # Cache local do deploy do Firebase Hosting (a CLI reescreve a cada `deploy`).
 .firebase/
 
+# Recorte público gerado por scripts/build-hosting.js. É artefato: o Firebase
+# Hosting do target site publica esta pasta, e ela sai de novo em um comando.
+hosting-site/
+
 # Cache do interpretador Python (gerado ao importar pools.py).
 __pycache__/
 

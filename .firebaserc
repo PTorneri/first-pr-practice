@@ -1,5 +1,17 @@
 {
   "projects": {
     "default": "app-fgv-insper"
+  },
+  "targets": {
+    "app-fgv-insper": {
+      "hosting": {
+        "conta": [
+          "app-fgv-insper"
+        ],
+        "site": [
+          "sagaxedu-site"
+        ]
+      }
+    }
   }
 }

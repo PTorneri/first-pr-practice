@@ -9,7 +9,7 @@
 // Firestore recusar, ela mostra o seu UID e a regra pronta pra colar. Assim
 // existe uma fonte da verdade só, e ninguém ganha acesso editando o JavaScript.
 
-import { auth, db } from "./firebase-init.js?v=63";
+import { auth, db } from "./firebase-init.js?v=64";
 import {
   GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged,
 } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-auth.js";
@@ -1098,6 +1098,11 @@ service cloud.firestore {
       allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
       allow read, update: if isAdmin();
       allow delete: if false;
+    }
+
+    match /uso_ia/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
     }
   }
 }`;

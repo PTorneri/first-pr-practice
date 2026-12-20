@@ -91,5 +91,15 @@ service cloud.firestore {
       allow read, update: if isAdmin();
       allow delete: if false;
     }
+
+    // --- V2: cota da correção por IA ---
+    // Quem escreve é só a Cloud Function corrigirIA, com o Admin SDK.
+    // O cliente lê o próprio documento para mostrar o saldo; se pudesse
+    // escrever, zeraria o contador pelo console e a trava do servidor
+    // viraria enfeite.
+    match /uso_ia/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
   }
 }

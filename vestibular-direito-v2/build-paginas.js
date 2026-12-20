@@ -218,13 +218,13 @@ function gerar(template, pagina) {
     "     é ela que manda, acima do localStorage, porque abrir um link é uma\n" +
     "     escolha tão explícita quanto clicar no cartão do curso. -->\n" +
     '<link rel="canonical" href="' + pagina.canonica + '">\n' +
-    '<script src="' + ateApp + 'atribuicao.js?v=63"></script>\n' +
+    '<script src="' + ateApp + 'atribuicao.js?v=64"></script>\n' +
     "<script>\n" +
     "window.VD_APP_BASE = " + JSON.stringify(ateApp) + ";\n" +
     "window.VD_TRILHA_URL = " + JSON.stringify(pagina.trilha) + ";\n" +
     (pagina.trilha ? "" : DESVIO_DA_RAIZ) +
     "</script>\n" +
-    '<script src="' + ateApp + 'marketing.js?v=63" defer></script>\n';
+    '<script src="' + ateApp + 'marketing.js?v=64" defer></script>\n';
 
   html = html.replace("</head>", anuncio + "</head>");
 
@@ -319,7 +319,7 @@ gtag("consent", "default", {
   p { color: #9fb2c9; font-size: 0.95rem; margin: 0 0 20px; }
   a { color: #7AA0F5; font-weight: 600; }
 </style>
-<script src="atribuicao.js?v=63"></script>
+<script src="atribuicao.js?v=64"></script>
 </head>
 <body>
   <div>

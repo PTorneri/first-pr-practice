@@ -1,10 +1,10 @@
 {
   "name": "sagax-functions",
-  "description": "Webhook de pagamento do sagax (ver index.js)",
+  "description": "Servidor do sagax: pagamento e correção por IA (ver index.js)",
   "private": true,
   "main": "index.js",
   "scripts": {
-    "test": "node --test tiktok.test.js mercadopago.test.js"
+    "test": "node --test tiktok.test.js mercadopago.test.js ia.test.js"
   },
   "engines": {
     "node": "22"

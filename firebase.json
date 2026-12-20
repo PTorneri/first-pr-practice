@@ -49,7 +49,7 @@
     "rules": "vestibular-direito-v2/firestore.rules.local"
   },
   "_comentario_functions": [
-    "O UNICO servidor deste projeto: o webhook de pagamento (ver functions/index.js).",
+    "O UNICO servidor deste projeto: pagamento e correção por IA (ver functions/index.js).",
     "",
     "A partir daqui existem TRES alvos de deploy, e eles nao sobem juntos:",
     "  app (hoje)     git push                         -> GitHub Pages",
@@ -68,7 +68,8 @@
       "firebase-debug.*.log",
       "**/*.test.js",
       "scripts",
-      "mp-memoria.js"
+      "mp-memoria.js",
+      "ia.test.js"
     ]
   },
   "hosting": [

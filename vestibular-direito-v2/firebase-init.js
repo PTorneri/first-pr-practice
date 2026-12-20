@@ -13,6 +13,7 @@ import { getFirestore } from "https://www.gstatic.com/firebasejs/12.17.1/firebas
 import {
   initializeAppCheck,
   ReCaptchaEnterpriseProvider,
+  getToken,
 } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-app-check.js";
 
 export const FIREBASE_CONFIG = {
@@ -105,6 +106,8 @@ const RECAPTCHA_SITE_KEY = "6Lcws30tAAAAAGuZtuBYNT4NCuhNEVQeYqcJ5muM";
 // responder com um 403 cru.
 export const appCheckPronto = Boolean(RECAPTCHA_SITE_KEY);
 
+let appCheckInstancia = null;
+
 if (appCheckPronto) {
   // Em localhost não há como o reCAPTCHA atestar nada, então o SDK imprime um
   // token de depuração no console; registre-o em App Check > Gerenciar tokens
@@ -114,8 +117,21 @@ if (appCheckPronto) {
   if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
     self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
   }
-  initializeAppCheck(app, {
+  appCheckInstancia = initializeAppCheck(app, {
     provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY),
     isTokenAutoRefreshEnabled: true,
   });
+}
+
+// Token para a Cloud Function corrigirIA. Sem App Check o login e o sync
+// seguem; a correção é que gasta dinheiro, e é ela que manda o cabeçalho.
+export async function tokenAppCheck() {
+  if (!appCheckInstancia) return "";
+  try {
+    const r = await getToken(appCheckInstancia, false);
+    return (r && r.token) || "";
+  } catch (e) {
+    console.warn("[app-check] não consegui emitir o token:", e);
+    return "";
+  }
 }

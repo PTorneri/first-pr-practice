@@ -6,7 +6,7 @@ O repositório e todo o material dele estão em **português do Brasil** — com
 
 ## O que é
 
-**sagax** (sagaxedu.com.br): plano de estudos de 90 dias para vestibular, em quatro trilhas — Direito, Medicina, Economia e Engenharia. App estático, sem framework: `app.js` + `styles.css` servidos pelo GitHub Pages a partir da raiz da branch `main`. O único servidor do projeto são as Cloud Functions de pagamento em [functions/](functions/).
+**sagax** (sagaxedu.com.br): plano de estudos de 90 dias para vestibular, em quatro trilhas — Direito, Medicina, Economia e Engenharia. App estático, sem framework: `app.js` + `styles.css` servidos pelo GitHub Pages a partir da raiz da branch `main`. O único servidor do projeto são as Cloud Functions em [functions/](functions/): pagamento e correção por IA.
 
 O código do app é o **v2**, em [vestibular-direito-v2/](vestibular-direito-v2/) — o nome da pasta é histórico, ele serve as quatro trilhas. [vestibular-direito/](vestibular-direito/) é o **v1**, mantido no ar de propósito como versão de referência (tag `v1-estatico`), e é também onde moram os dados da trilha de Direito. As demais pastas `vestibular-*/` são só conteúdo, sem app próprio.
 
@@ -63,7 +63,7 @@ powershell -ExecutionPolicy Bypass -File serve-root.ps1
 | o que mudou | como publica |
 |---|---|
 | qualquer coisa do app ou dos dados | `git push` na `main` → GitHub Pages (~25 s, ver [.github/workflows/pages.yml](.github/workflows/pages.yml)) |
-| [functions/](functions/) | `firebase deploy --only functions` |
+| [functions/](functions/) | `firebase deploy --only functions` (inclui `corrigirIA`; exige o secret `GEMINI_API_KEY`) |
 | [firestore.rules](vestibular-direito-v2/firestore.rules) | `firebase deploy --only firestore:rules` |
 
 Mexeu só no app? `git push` basta. Mexeu na função? o push **não** a publica.
@@ -128,7 +128,7 @@ Projeto Firebase `app-fgv-insper` — o ID é imutável e vai continuar dizendo 
 - **Firestore `users/{uid}`** — espelho do progresso. O `localStorage` continua sendo o que o app lê e escreve, então funciona offline; [sync.js](vestibular-direito-v2/sync.js) espelha e mescla ao entrar.
 - **Firestore `feedback`** — relatos de problema em questões, lidos pelo [admin.html](vestibular-direito-v2/admin.html). Quem autoriza o painel é a regra do Firestore, não uma lista de UIDs no código.
 - **Assinatura** — [assinatura.js](vestibular-direito-v2/assinatura.js) é o portão de acesso; [functions/](functions/) cria o checkout do Mercado Pago e recebe os webhooks (Cakto permanece na transição) que gravam `expiraEm`.
-- **IA** — [ia.js](vestibular-direito-v2/ia.js), correção de dissertativas e redações.
+- **IA** — [ia.js](vestibular-direito-v2/ia.js) pede a correção à Cloud Function `corrigirIA`; a cota mora em `/uso_ia/{uid}` e a chave do Gemini no secret `GEMINI_API_KEY`.
 
 ## Coisas que quebram em silêncio
 

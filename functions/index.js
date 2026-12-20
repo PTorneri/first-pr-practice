@@ -1,4 +1,4 @@
-// Webhook de pagamento — o único servidor deste projeto.
+// Servidor do sagax: webhook de pagamento e correção por IA.
 //
 // Até aqui o sagax não tinha servidor nenhum: app estático no GitHub Pages,
 // Firestore com regras, e "publicar" era o commit na main. Esta pasta quebra
@@ -46,8 +46,10 @@ const logger = require("firebase-functions/logger");
 const { initializeApp } = require("firebase-admin/app");
 const { getFirestore } = require("firebase-admin/firestore");
 const { getAuth } = require("firebase-admin/auth");
+const { getAppCheck } = require("firebase-admin/app-check");
 const crypto = require("crypto");
 const mercadopago = require("./mercadopago");
+const ia = require("./ia");
 
 initializeApp();
 const db = getFirestore();
@@ -65,6 +67,10 @@ const CAKTO_SEGREDO = defineSecret("CAKTO_SEGREDO");
 const MP_ACCESS_TOKEN = defineSecret("MP_ACCESS_TOKEN");
 const MP_WEBHOOK_SECRET = defineSecret("MP_WEBHOOK_SECRET");
 const MP_MONTHLY_PLAN_ID = defineString("MP_MONTHLY_PLAN_ID", { default: "" });
+
+// Chave da Gemini Developer API. Nunca no repositório.
+//   firebase functions:secrets:set GEMINI_API_KEY
+const GEMINI_API_KEY = defineSecret("GEMINI_API_KEY");
 
 const REGIAO = "southamerica-east1";
 const DIAS_POR_COMPRA = 90;
@@ -482,3 +488,33 @@ exports.mercadopagoWebhook = onRequest(
 // comentário longo em tiktok-conversao.js para por que ela não é uma chamada
 // a mais aqui dentro.
 exports.tiktokConversao = require("./tiktok-conversao").tiktokConversao;
+
+// ---------- Correção por IA ----------
+//
+// O navegador não fala mais com o Gemini. Esta função autentica como o
+// criarCheckout (Bearer + e-mail verificado), reserva a cota em /uso_ia/{uid}
+// e só então chama o modelo. Sem o secret GEMINI_API_KEY ela nem sobe.
+function depsIA() {
+  return {
+    db: db,
+    logger: logger,
+    getApiKey: () => GEMINI_API_KEY.value(),
+    verifyIdToken: (token) => getAuth().verifyIdToken(token),
+    getUser: (uid) => getAuth().getUser(uid),
+    verifyAppCheck: (token) => getAppCheck().verifyToken(token),
+  };
+}
+
+exports.corrigirIA = onRequest(
+  {
+    region: REGIAO,
+    secrets: [GEMINI_API_KEY],
+    maxInstances: 10,
+    timeoutSeconds: 120,
+    invoker: "public",
+    cors: false,
+  },
+  async (req, res) => {
+    await ia.tratarCorrigirIA(req, res, depsIA());
+  }
+);

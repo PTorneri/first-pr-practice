@@ -19,11 +19,11 @@
 //        URIs. Esse é sobre PARA ONDE o Google devolve, e é o authDomain de
 //        firebase-init.js. Sem ele, o Google recusa com redirect_uri_mismatch.
 
-import { auth } from "./firebase-init.js?v=63";
-import "./sync.js?v=63"; // define window.VD_SYNC
-import "./feedback.js?v=63"; // define window.VD_FEEDBACK
-import "./ia.js?v=63"; // define window.VD_IA (correção das dissertativas e redações)
-import "./assinatura.js?v=63"; // define window.VD_ASSINATURA (o portão)
+import { auth } from "./firebase-init.js?v=64";
+import "./sync.js?v=64"; // define window.VD_SYNC
+import "./feedback.js?v=64"; // define window.VD_FEEDBACK
+import "./ia.js?v=64"; // define window.VD_IA (correção das dissertativas e redações)
+import "./assinatura.js?v=64"; // define window.VD_ASSINATURA (o portão)
 import {
   GoogleAuthProvider,
   signInWithPopup,
@@ -250,6 +250,7 @@ async function showLoggedIn(user) {
   // Exposto para o app.js montar a caixa "Minha assinatura" na aba de
   // Perfil, sem precisar reimportar assinatura.js pra isso.
   window.VD_AUTH.acesso = acesso;
+  if (window.VD_IA && window.VD_IA.atualizarCota) window.VD_IA.atualizarCota();
 
   // Baixa e mescla o progresso da conta ANTES de montar o plano — é isso que
   // faz "retomar de onde parou" valer em qualquer aparelho.

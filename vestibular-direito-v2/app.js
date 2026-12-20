@@ -747,6 +747,8 @@
 
   function contarCardsVencidos() {
     try {
+      // Sem o arquivo ainda, o pool estaria vazio e o badge mentiria "0".
+      if (!window.FLASHCARDS) return "";
       const st = getFlashcardState();
       return buildFlashcardPool().filter((c) => flashcardStatusFor(c.key, st) === "vencido").length;
     } catch (e) { return 0; }
@@ -830,9 +832,9 @@
         if (btn.dataset.tab === "calendario") renderCalendar();
         if (btn.dataset.tab === "progresso") renderProgress();
         if (btn.dataset.tab === "simulados") renderSimuladosTab();
-        if (btn.dataset.tab === "cards") renderCardsTab();
-        if (btn.dataset.tab === "redacao") renderRedacaoTab();
-        if (btn.dataset.tab === "obras") renderObrasTab();
+        if (btn.dataset.tab === "cards") abrirAbaComDados("cards", "cards-content", renderCardsTab);
+        if (btn.dataset.tab === "redacao") abrirAbaComDados("redacoes", "redacao-content", renderRedacaoTab);
+        if (btn.dataset.tab === "obras") abrirAbaComDados("obras", "obras-content", renderObrasTab);
         if (btn.dataset.tab === "erros") renderErrosTab();
         if (btn.dataset.tab === "buscar") renderBuscarTab();
         if (btn.dataset.tab === "perfil") renderPerfilTab();
@@ -865,6 +867,59 @@
   function irParaAba(tab) {
     const btn = document.querySelector('.tab-btn[data-tab="' + tab + '"]');
     if (btn) btn.click();
+  }
+
+  // Estado de carga das abas que dependem de arquivo sob demanda. "idle"
+  // ainda não pediu; "carregando" evita redesenhar o aviso a cada clique;
+  // "ok" já tem o global; "erro" deixa tentar de novo.
+  const cargaAba = { cards: "idle", redacoes: "idle", obras: "idle", dissertativas: "idle" };
+
+  function mostrarEstadoCarga(containerId, texto, ehErro) {
+    const el = document.getElementById(containerId);
+    if (!el) return;
+    el.innerHTML = '<p class="hint dados-carga' + (ehErro ? " dados-carga-erro" : "") + '">' +
+      escapeHtml(texto) + "</p>";
+  }
+
+  function abrirAbaComDados(grupo, containerId, render) {
+    if (!window.VD_TRILHA || !window.VD_TRILHA.garantir) {
+      render();
+      return;
+    }
+    if (cargaAba[grupo] === "ok") {
+      render();
+      return;
+    }
+    if (cargaAba[grupo] === "carregando") return;
+    cargaAba[grupo] = "carregando";
+    mostrarEstadoCarga(containerId, "Carregando…");
+    window.VD_TRILHA.garantir(grupo).then(function () {
+      cargaAba[grupo] = "ok";
+      render();
+      atualizarCabecalho(grupo === "redacoes" ? "redacao" : grupo === "cards" ? "cards" : "obras");
+      atualizarBadges();
+    }).catch(function () {
+      cargaAba[grupo] = "erro";
+      mostrarEstadoCarga(containerId, "Não consegui carregar este conteúdo. Toque na aba de novo para tentar.", true);
+    });
+  }
+
+  function garantirDissertativas() {
+    if (!window.VD_TRILHA || !window.VD_TRILHA.garantir) return Promise.resolve();
+    const tem = window.VD_TRILHA.temArquivo("dissertativas") ||
+      window.VD_TRILHA.temArquivo("dissertativas-matematica");
+    if (!tem) {
+      cargaAba.dissertativas = "ok";
+      return Promise.resolve();
+    }
+    if (cargaAba.dissertativas === "ok") return Promise.resolve();
+    cargaAba.dissertativas = "carregando";
+    return window.VD_TRILHA.garantir("dissertativas").then(function () {
+      cargaAba.dissertativas = "ok";
+    }).catch(function (err) {
+      cargaAba.dissertativas = "erro";
+      throw err;
+    });
   }
 
   // ---------- Tela "Mais" (celular) ----------
@@ -1608,7 +1663,18 @@
     container.appendChild(dissertContainer);
 
     updateDayStateFromDom(day);
-    renderDissertSection(day);
+    garantirDissertativas().then(function () {
+      renderDissertSection(day);
+    }).catch(function () {
+      const box = document.getElementById("dissert-section");
+      if (box && isDayExerciseComplete(day)) {
+        box.innerHTML = '<p class="hint dados-carga dados-carga-erro">Não consegui carregar as dissertativas. Recarregue a página para tentar de novo.</p>';
+      }
+    });
+    if (cargaAba.dissertativas !== "ok" && isDayExerciseComplete(day)) {
+      const box = document.getElementById("dissert-section");
+      if (box) box.innerHTML = '<p class="hint dados-carga">Carregando dissertativas…</p>';
+    }
     // Só agora os cartões das frentes existem no DOM: é aqui que dá pra dizer
     // qual delas o cartão de foco está promovendo.
     sincronizarFrenteEmFoco(day, content);
@@ -4865,6 +4931,16 @@
 
     if (!isDayExerciseComplete(day)) return; // só aparece depois que os exercícios do dia acabam
 
+    if (cargaAba.dissertativas !== "ok") {
+      container.innerHTML = '<p class="hint dados-carga">Carregando dissertativas…</p>';
+      garantirDissertativas().then(function () {
+        renderDissertSection(day);
+      }).catch(function () {
+        container.innerHTML = '<p class="hint dados-carga dados-carga-erro">Não consegui carregar as dissertativas. Recarregue a página para tentar de novo.</p>';
+      });
+      return;
+    }
+
     // O pool desta trilha decide DUAS coisas antes de qualquer questão ser
     // sorteada: quais matérias aparecem no filtro "praticar uma matéria
     // específica" e qual texto de introdução descrever a prova.
@@ -5633,12 +5709,78 @@
 
     renderCorrigirInicio();
     renderAssinaturaPerfil();
+    initFeedbackPerfil();
 
     const syncContainer = document.getElementById("sync-container");
     if (syncContainer) {
       syncContainer.innerHTML = "";
       syncContainer.appendChild(renderSyncCard());
     }
+  }
+
+  // Feedback geral da conta: o mesmo canal das questões, sem questão.
+  // Inline, como o "Reportar problema" — sem modal.
+  function initFeedbackPerfil() {
+    const slot = document.getElementById("perfil-feedback");
+    if (!slot || slot.dataset.ligado === "1") return;
+    slot.dataset.ligado = "1";
+
+    function mostrarBotao() {
+      slot.innerHTML = '<button type="button" class="q-report-btn">Enviar feedback</button>';
+      slot.querySelector(".q-report-btn").addEventListener("click", mostrarFormulario);
+    }
+
+    function mostrarFormulario() {
+      slot.innerHTML = `
+        <div class="q-report-form">
+          <label class="q-report-label">O que você quer contar?</label>
+          <textarea class="q-report-comentario" rows="3"
+            placeholder="Uma sugestão, um problema, um elogio…"></textarea>
+          <div class="q-report-actions">
+            <button type="button" class="btn btn-primary q-report-enviar">Enviar</button>
+            <button type="button" class="btn btn-ghost q-report-cancelar">Cancelar</button>
+          </div>
+          <p class="q-report-status" hidden></p>
+        </div>
+      `;
+      slot.querySelector(".q-report-cancelar").addEventListener("click", mostrarBotao);
+      slot.querySelector(".q-report-enviar").addEventListener("click", enviar);
+    }
+
+    async function enviar() {
+      const btn = slot.querySelector(".q-report-enviar");
+      const status = slot.querySelector(".q-report-status");
+      const comentario = slot.querySelector(".q-report-comentario").value.trim();
+      if (!comentario) {
+        status.hidden = false;
+        status.textContent = "Escreva pelo menos uma linha para enviar.";
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = "Enviando…";
+      status.hidden = true;
+      try {
+        await window.VD_FEEDBACK.report({
+          questionId: null,
+          subtopicId: null,
+          tipo: "geral",
+          comentario: comentario,
+          tela: "perfil",
+          origem: "perfil",
+        });
+        slot.innerHTML = '<p class="q-report-obrigado">Obrigado! Seu recado chegou.</p>';
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = "Enviar";
+        status.hidden = false;
+        status.textContent =
+          err && err.message === "sem-usuario"
+            ? "Entre na sua conta pra enviar."
+            : "Não consegui enviar agora. Verifique sua conexão e tente de novo.";
+      }
+    }
+
+    mostrarBotao();
   }
 
   // ---------- A caixa "Minha assinatura", na aba de Perfil ----------
@@ -6023,5 +6165,10 @@
     initDayNav();
     initReset();
     initTrocarTrilha();
+    initFeedbackPerfil();
   };
+
+  // auth.js chama isto quando o plano já tem data de início: a antessala
+  // do onboarding só faz sentido na primeira vez.
+  window.VD_ENTER_APP = enterApp;
 })();

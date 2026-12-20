@@ -7,6 +7,17 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>
+window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag("consent", "default", {
+  ad_storage: "denied",
+  analytics_storage: "denied",
+  ad_user_data: "denied",
+  ad_personalization: "denied",
+  wait_for_update: 500
+});
+</script>
 <title>sagax</title>
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <meta name="robots" content="noindex">
@@ -25,6 +36,7 @@
   p { color: #9fb2c9; font-size: 0.95rem; margin: 0 0 20px; }
   a { color: #7AA0F5; font-weight: 600; }
 </style>
+<script src="atribuicao.js?v=63"></script>
 </head>
 <body>
   <div>
@@ -35,11 +47,14 @@
   <script>
   // Leva direto para a pasta da trilha de quem já estuda; sem trilha guardada,
   // a raiz decide. O <meta refresh> acima cobre o caso sem JavaScript.
+  // search e hash seguem juntos para não perder ttclid/UTM no caminho.
   try {
     var salva = localStorage.getItem("v2_trilha");
-    location.replace(salva && /^[a-z]+$/.test(salva) ? "../" + salva + "/" : "../");
+    var destino = (salva && /^[a-z]+$/.test(salva) ? "../" + salva + "/" : "../") +
+      location.search + location.hash;
+    location.replace(destino);
   } catch (e) {
-    location.replace("../");
+    location.replace("../" + location.search + location.hash);
   }
   </script>
 </body>

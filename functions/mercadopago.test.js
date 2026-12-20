@@ -365,6 +365,8 @@ test("cobrança recorrente renovada atualiza expiraEm", async () => {
     ativa: true,
     plano: "mensal",
     liberadoEm: 1,
+    liberadoPor: "webhook:mercadopago:payment.approved",
+    primeiraCompraPagaEm: 1,
     renovacaoAtiva: true,
     expiraEm: 1,
   });
@@ -762,6 +764,8 @@ test("cobrança recorrente abaixo do preço mensal não renova o acesso", async 
     ativa: true,
     plano: "mensal",
     liberadoEm: 1,
+    liberadoPor: "webhook:mercadopago:payment.approved",
+    primeiraCompraPagaEm: 1,
     renovacaoAtiva: true,
     expiraEm: 1,
   });
@@ -820,4 +824,152 @@ test("reenvio do mesmo evento é idempotente e não soma prazo", async () => {
   assert.equal(res1.out.body, "aplicado");
   assert.equal(res2.out.body, "repetido");
   assert.equal(db._docs["assinaturas/" + EMAIL].expiraEm, expira1);
+});
+
+test("IPN legado sem assinatura v2 responde 200 e não processa", async () => {
+  const res = resFake();
+  await tratarWebhook(
+    {
+      method: "POST",
+      query: { topic: "payment", id: "12345" },
+      headers: {},
+      body: {},
+    },
+    res,
+    depsBase(criarDbMemoria(), async () => {
+      throw new Error("nao deveria buscar");
+    })
+  );
+  assert.equal(res.out.statusCode, 200);
+  assert.deepEqual(res.out.body, { ok: true, ignorado: "ipn_legado" });
+});
+
+test("IPN legado merchant_order também responde 200", async () => {
+  const res = resFake();
+  await tratarWebhook(
+    {
+      method: "GET",
+      query: { topic: "merchant_order", id: "999" },
+      headers: {},
+      body: {},
+    },
+    res,
+    depsBase(criarDbMemoria(), async () => {
+      throw new Error("nao deveria buscar");
+    })
+  );
+  assert.equal(res.out.statusCode, 200);
+  assert.equal(res.out.body.ignorado, "ipn_legado");
+});
+
+test("checkout grava atribuicao, ip e userAgent em mpReferencias, fora do metadata", async () => {
+  const db = criarDbMemoria();
+  let preferencia = null;
+  const fetchImpl = async (url, opcoes) => {
+    preferencia = JSON.parse(opcoes.body);
+    return {
+      ok: true,
+      status: 201,
+      text: async () =>
+        JSON.stringify({
+          id: "pref-attr",
+          init_point: "https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=pref-attr",
+        }),
+    };
+  };
+  const req = {
+    method: "POST",
+    ip: "203.0.113.9",
+    headers: {
+      authorization: "Bearer jwt-fixture",
+      origin: "https://sagaxedu.com.br",
+      "x-forwarded-for": "198.51.100.7, 10.0.0.1",
+      "user-agent": "FixtureAgent/1.0",
+    },
+    body: {
+      plano: "noventa",
+      atribuicao: {
+        primeiroToque: { ttclid: "abc.DEF-1", utm_source: "tiktok", em: 1 },
+        ttp: "ttp-cookie",
+        consentAds: "sim",
+        pagina: "/",
+      },
+    },
+  };
+  const res = resFake();
+  await tratarCheckout(req, res, depsBase(db, fetchImpl));
+  assert.equal(res.out.statusCode, 200);
+  assert.equal(preferencia.metadata.ttclid, undefined);
+  const hex = Object.keys(db._docs).find((k) => k.startsWith("mpReferencias/") && db._docs[k].preferenceId === "pref-attr");
+  const ref = db._docs[hex];
+  assert.equal(ref.ip, "198.51.100.7");
+  assert.equal(ref.userAgent, "FixtureAgent/1.0");
+  assert.equal(ref.atribuicao.ttp, "ttp-cookie");
+  assert.equal(ref.atribuicao.consentAds, "sim");
+  assert.ok(ref.checkoutEm);
+});
+
+test("primeira compra depois de liberação manual ainda conta como primeira", async () => {
+  const db = criarDbMemoria();
+  await db.collection("assinaturas").doc(EMAIL).set({
+    ativa: true,
+    plano: "90 dias",
+    liberadoEm: 1,
+    liberadoPor: "painel",
+    expiraEm: Date.now() + 86400000,
+  });
+  const fetchImpl = fetchPorCaminho({
+    "/v1/payments/pay-manual": {
+      id: "pay-manual",
+      status: "approved",
+      transaction_amount: 49.99,
+      currency_id: "BRL",
+      metadata: { email: EMAIL, plano: "noventa" },
+      additional_info: { items: [{ id: "plano-90-dias" }] },
+    },
+  });
+  const res = resFake();
+  await tratarWebhook(reqWebhook({ topico: "payment", dataId: "pay-manual" }), res, depsBase(db, fetchImpl));
+  const marca = db._docs["webhooksProcessados/mp:pay-manual:payment.approved"];
+  assert.equal(marca.primeiraCompra, true);
+  assert.equal(marca.tipoConversao, "primeira");
+  assert.equal(db._docs["assinaturas/" + EMAIL].primeiraCompraPagaEm > 1, true);
+});
+
+test("dois avisos da primeira mensalidade geram uma só primeiraCompra", async () => {
+  const db = criarDbMemoria();
+  await db.collection("mpReferencias").doc("sgxmensal").set({
+    email: EMAIL,
+    plano: "mensal",
+    preapprovalId: "pre-dup",
+  });
+  const fetchImpl = fetchPorCaminho({
+    "/preapproval/pre-dup": {
+      id: "pre-dup",
+      status: "authorized",
+      external_reference: "sgxmensal",
+      payer_email: EMAIL,
+      next_payment_date: "2027-01-20T12:00:00.000Z",
+    },
+    "/v1/payments/pay-dup": {
+      id: "pay-dup",
+      status: "approved",
+      transaction_amount: 19.99,
+      currency_id: "BRL",
+      metadata: { email: EMAIL, plano: "mensal", preapproval_id: "pre-dup" },
+      preapproval_id: "pre-dup",
+      additional_info: { items: [{ id: "plano-mensal" }] },
+    },
+  });
+  const deps = depsBase(db, fetchImpl);
+  const res1 = resFake();
+  await tratarWebhook(reqWebhook({ topico: "subscription_preapproval", dataId: "pre-dup" }), res1, deps);
+  const res2 = resFake();
+  await tratarWebhook(reqWebhook({ topico: "payment", dataId: "pay-dup" }), res2, deps);
+
+  const m1 = db._docs["webhooksProcessados/mp:pre-dup:subscription_preapproval.authorized"];
+  const m2 = db._docs["webhooksProcessados/mp:pay-dup:payment.approved"];
+  const primeiras = [m1, m2].filter((m) => m && m.primeiraCompra === true);
+  assert.equal(primeiras.length, 1);
+  assert.equal(db._docs["tiktokConversoes/mp:sub:pre-dup:primeira"] != null, true);
 });

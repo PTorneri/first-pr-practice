@@ -42,6 +42,31 @@ const TEMPLATE = path.join(__dirname, "template.html");
 
 const VERIFICAR = process.argv.includes("--verificar");
 
+const OG_IMAGE = "https://sagaxedu.com.br/vestibular-direito-v2/assets/og-sagax.png";
+
+const SEO = {
+  landing: {
+    titulo: "sagax — Vestibulares de SP: Direito, Medicina, Economia e ITA",
+    descricao: "Plano diário de 90 dias para Direito e Economia (FGV e Insper), Medicina SP e Engenharia ITA. 8.300+ questões comentadas. 7 dias grátis, sem cartão.",
+  },
+  direito: {
+    titulo: "sagax — Direito FGV e Insper: plano de estudo de 90 dias",
+    descricao: "Plano diário de 90 dias para Direito FGV Direito SP e Insper: questões comentadas, simulado semanal e correção de redação por IA. 7 dias grátis.",
+  },
+  medicina: {
+    titulo: "sagax — Medicina SP: plano de estudo para FUVEST e outras bancas",
+    descricao: "Plano diário de 90 dias para Medicina: FUVEST, Unicamp, Unesp, Unifesp, Einstein, Santa Casa e PUC-SP. Questões comentadas. 7 dias grátis, sem cartão.",
+  },
+  economia: {
+    titulo: "sagax — Economia FGV e Insper: plano de estudo de 90 dias",
+    descricao: "Plano diário de 90 dias para Economia FGV EESP e Insper: questões comentadas, simulado semanal e revisão espaçada. 7 dias grátis, sem cartão.",
+  },
+  engenharia: {
+    titulo: "sagax — Engenharia ITA: plano de estudo de 90 dias",
+    descricao: "Plano diário de 90 dias para Engenharia ITA: questões comentadas de Matemática, Física e demais frentes, com revisão espaçada. 7 dias grátis.",
+  },
+};
+
 // Tudo entra e sai em LF, e a comparação é feita em LF.
 //
 // Sem isto o --verificar mente: o repositório está em autocrlf, então todo
@@ -52,6 +77,13 @@ const VERIFICAR = process.argv.includes("--verificar");
 // Normalizar() em verificar-publicado.ps1.
 function lf(texto) {
   return texto.replace(/\r\n/g, "\n");
+}
+
+function escapar(texto) {
+  return String(texto)
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;");
 }
 
 // ------------------------------------------------------- o registro de trilhas
@@ -95,7 +127,7 @@ function paginas(trilhas) {
     destino: "index.html",
     trilha: null,
     subir: 0,
-    titulo: "sagax — Plano de 90 dias para o vestibular",
+    seo: SEO.landing,
     canonica: "https://sagaxedu.com.br/",
   }];
 
@@ -104,12 +136,14 @@ function paginas(trilhas) {
   // app já mostra — e não existir seria pior: o link divulgado antes da
   // abertura devolveria 404 do GitHub Pages, que é uma página que não é nossa.
   Object.keys(trilhas).forEach((id) => {
-    const cfg = trilhas[id];
     lista.push({
       destino: path.join(id, "index.html"),
       trilha: id,
       subir: 1,
-      titulo: "sagax — " + cfg.nome,
+      seo: SEO[id] || {
+        titulo: "sagax — " + trilhas[id].nome,
+        descricao: SEO.landing.descricao,
+      },
       canonica: "https://sagaxedu.com.br/" + id + "/",
     });
   });
@@ -139,6 +173,29 @@ function reescrever(html, subir) {
   });
 }
 
+function metasSeo(pagina) {
+  const titulo = escapar(pagina.seo.titulo);
+  const descricao = escapar(pagina.seo.descricao);
+  const url = escapar(pagina.canonica);
+  return (
+    '<meta name="description" content="' + descricao + '">\n' +
+    '<meta property="og:type" content="website">\n' +
+    '<meta property="og:site_name" content="sagax">\n' +
+    '<meta property="og:locale" content="pt_BR">\n' +
+    '<meta property="og:url" content="' + url + '">\n' +
+    '<meta property="og:title" content="' + titulo + '">\n' +
+    '<meta property="og:description" content="' + descricao + '">\n' +
+    '<meta property="og:image" content="' + OG_IMAGE + '">\n' +
+    '<meta property="og:image:width" content="1200">\n' +
+    '<meta property="og:image:height" content="630">\n' +
+    '<meta property="og:image:alt" content="sagax — plano de estudos de 90 dias">\n' +
+    '<meta name="twitter:card" content="summary_large_image">\n' +
+    '<meta name="twitter:title" content="' + titulo + '">\n' +
+    '<meta name="twitter:description" content="' + descricao + '">\n' +
+    '<meta name="twitter:image" content="' + OG_IMAGE + '">\n'
+  );
+}
+
 // ------------------------------------------------------------------- geração
 
 function gerar(template, pagina) {
@@ -147,32 +204,27 @@ function gerar(template, pagina) {
   const ateRaiz = pagina.subir === 0 ? "" : "../".repeat(pagina.subir);
   const ateApp = ateRaiz + APP_DIR + "/";
 
-  html = html.replace(/<title>[^<]*<\/title>/, "<title>" + pagina.titulo + "</title>");
+  html = html.replace(/<title>[^<]*<\/title>/, "<title>" + pagina.seo.titulo + "</title>\n" + metasSeo(pagina));
 
-  // Duas coisas que o app precisa saber antes da primeira linha de trilhas.js:
-  // qual trilha esta URL representa, e onde estão os arquivos do app para o
-  // código que monta caminho em tempo de execução (as capas das obras).
+  // atribuicao.js entra SEM defer e SEM type=module, imediatamente ANTES do
+  // script inline do desvio: o replace() da landing não pode acontecer antes
+  // de o toque (ttclid/UTM) ter sido gravado.
   //
-  // E, só na raiz, o marketing.js — o pixel do TikTok e o banner de
-  // consentimento. Ele entra DEPOIS do DESVIO_DA_RAIZ, e a ordem não é
-  // estética: o desvio manda embora quem já tem trilha salva, e um pixel antes
-  // dele contaria como visita de anúncio o aluno velho que só passou de raspão
-  // a caminho da própria página. O `defer` completa a garantia — o script só
-  // executa depois do parse, quando o location.replace() já aconteceu.
-  //
-  // Nas páginas de trilha ele não entra de jeito nenhum: o produto pago não
-  // tem rastreador, e é isso que permite à política de privacidade dizê-lo.
+  // marketing.js (GA4 + TikTok) entra em TODAS as páginas, inclusive as de
+  // trilha, mas só executa pixels depois do consentimento. O defer continua:
+  // na raiz, o desvio já terá rodado quando o banner nascer.
   const anuncio =
     "\n<!-- Injetado por build-paginas.js. VD_TRILHA_URL é a trilha desta URL:\n" +
     "     é ela que manda, acima do localStorage, porque abrir um link é uma\n" +
     "     escolha tão explícita quanto clicar no cartão do curso. -->\n" +
     '<link rel="canonical" href="' + pagina.canonica + '">\n' +
+    '<script src="' + ateApp + 'atribuicao.js?v=63"></script>\n' +
     "<script>\n" +
     "window.VD_APP_BASE = " + JSON.stringify(ateApp) + ";\n" +
     "window.VD_TRILHA_URL = " + JSON.stringify(pagina.trilha) + ";\n" +
     (pagina.trilha ? "" : DESVIO_DA_RAIZ) +
     "</script>\n" +
-    (pagina.trilha ? "" : '<script src="' + ateApp + 'marketing.js?v=63" defer></script>\n');
+    '<script src="' + ateApp + 'marketing.js?v=63" defer></script>\n';
 
   html = html.replace("</head>", anuncio + "</head>");
 
@@ -186,10 +238,14 @@ function gerar(template, pagina) {
 //
 // Quem entra num aparelho novo não cai aqui: o localStorage está vazio, a
 // trilha só chega com o sync, e quem desvia depois do sync é o auth.js.
+//
+// location.search e location.hash seguem juntos: um anúncio que cai em
+// /?ttclid=… precisa chegar em /medicina/?ttclid=… para o pixel e o checkout
+// ainda verem o clique.
 const DESVIO_DA_RAIZ = `
 try {
   var salva = localStorage.getItem("v2_trilha");
-  if (salva && /^[a-z]+$/.test(salva)) location.replace(salva + "/");
+  if (salva && /^[a-z]+$/.test(salva)) location.replace(salva + "/" + location.search + location.hash);
 } catch (e) { /* localStorage bloqueado: segue para a landing, que é o certo */ }
 `;
 
@@ -234,6 +290,17 @@ const REDIRECIONADOR = CABECALHO_GERADO + `<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>
+window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag("consent", "default", {
+  ad_storage: "denied",
+  analytics_storage: "denied",
+  ad_user_data: "denied",
+  ad_personalization: "denied",
+  wait_for_update: 500
+});
+</script>
 <title>sagax</title>
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <meta name="robots" content="noindex">
@@ -252,6 +319,7 @@ const REDIRECIONADOR = CABECALHO_GERADO + `<!DOCTYPE html>
   p { color: #9fb2c9; font-size: 0.95rem; margin: 0 0 20px; }
   a { color: #7AA0F5; font-weight: 600; }
 </style>
+<script src="atribuicao.js?v=63"></script>
 </head>
 <body>
   <div>
@@ -262,11 +330,14 @@ const REDIRECIONADOR = CABECALHO_GERADO + `<!DOCTYPE html>
   <script>
   // Leva direto para a pasta da trilha de quem já estuda; sem trilha guardada,
   // a raiz decide. O <meta refresh> acima cobre o caso sem JavaScript.
+  // search e hash seguem juntos para não perder ttclid/UTM no caminho.
   try {
     var salva = localStorage.getItem("v2_trilha");
-    location.replace(salva && /^[a-z]+$/.test(salva) ? "../" + salva + "/" : "../");
+    var destino = (salva && /^[a-z]+$/.test(salva) ? "../" + salva + "/" : "../") +
+      location.search + location.hash;
+    location.replace(destino);
   } catch (e) {
-    location.replace("../");
+    location.replace("../" + location.search + location.hash);
   }
   </script>
 </body>

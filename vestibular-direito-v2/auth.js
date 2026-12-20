@@ -476,13 +476,25 @@ async function iniciarCheckout(plano, botao, container) {
       throw falha;
     }
     const token = await user.getIdToken();
+    const atribuicao = window.VD_ATRIBUICAO && window.VD_ATRIBUICAO.paraEnvio
+      ? window.VD_ATRIBUICAO.paraEnvio()
+      : {};
+    atribuicao.pagina = location.pathname;
+    if (window.VD_ATRIBUICAO && window.VD_ATRIBUICAO.consentAds) {
+      const consent = window.VD_ATRIBUICAO.consentAds();
+      if (consent) atribuicao.consentAds = consent;
+    }
     const resposta = await fetch(endpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: "Bearer " + token,
       },
-      body: JSON.stringify({ plano: plano.id, email: user.email || "" }),
+      body: JSON.stringify({
+        plano: plano.id,
+        email: user.email || "",
+        atribuicao: atribuicao,
+      }),
     });
     const dados = await resposta.json().catch(() => ({}));
     if (!resposta.ok || !dados.init_point) {
@@ -490,6 +502,11 @@ async function iniciarCheckout(plano, botao, container) {
       falha.codigo = (dados && dados.erro) || "";
       falha.status = resposta.status;
       throw falha;
+    }
+    const valor = plano.id === "mensal" ? 19.99 : 49.99;
+    const itemId = plano.id === "mensal" ? "plano-mensal" : "plano-90-dias";
+    if (window.VD_MARKETING && window.VD_MARKETING.beginCheckout) {
+      window.VD_MARKETING.beginCheckout(itemId, valor);
     }
     window.location.href = dados.init_point;
   } catch (err) {
@@ -576,6 +593,12 @@ async function escolherTrilha(id, container) {
     erro.hidden = false;
     container.querySelectorAll(".trilha-card").forEach((b) => (b.disabled = false));
     return;
+  }
+
+  if (window.VD_MARKETING && window.VD_MARKETING.evento) {
+    window.VD_MARKETING.evento("trial_started", { trilha: id });
+    window.VD_MARKETING.evento("trilha_select", { trilha: id });
+    if (window.VD_MARKETING.userProps) window.VD_MARKETING.userProps(auth.currentUser);
   }
 
   // Sobe a escolha antes de sair da página. Se a pessoa fechar o app agora, a
@@ -1009,6 +1032,10 @@ getRedirectResult(auth).catch((err) => {
 // Fonte única da verdade sobre "tem alguém logado?". Roda no carregamento
 // da página e sempre que o login/logout acontece.
 onAuthStateChanged(auth, (user) => {
-  if (user) showLoggedIn(user);
-  else showLoggedOut();
+  if (user) {
+    if (window.VD_MARKETING && window.VD_MARKETING.login) {
+      window.VD_MARKETING.login(user);
+    }
+    showLoggedIn(user);
+  } else showLoggedOut();
 });

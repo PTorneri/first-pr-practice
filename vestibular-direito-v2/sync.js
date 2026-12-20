@@ -325,6 +325,18 @@ function collectLocal() {
   return data;
 }
 
+function atribuicaoLocal() {
+  if (!window.VD_ATRIBUICAO || !window.VD_ATRIBUICAO.paraEnvio) return null;
+  const local = window.VD_ATRIBUICAO.paraEnvio() || {};
+  const consent = window.VD_ATRIBUICAO.consentAds ? window.VD_ATRIBUICAO.consentAds() : "";
+  const out = { atualizadoEm: Date.now() };
+  if (local.primeiroToque) out.primeiroToque = local.primeiroToque;
+  if (local.ultimoToque) out.ultimoToque = local.ultimoToque;
+  if (local.ttp) out.ttp = local.ttp;
+  if (consent) out.consentAds = consent;
+  return Object.keys(out).length > 1 ? out : null;
+}
+
 async function pushNow() {
   if (!currentUid || !podeEscrever) return;
   clearTimeout(pushTimer);
@@ -335,11 +347,28 @@ async function pushNow() {
     // merge:true é essencial: sem ele o setDoc SUBSTITUI o documento inteiro, e
     // qualquer chave que este aparelho não tenha localmente some da nuvem. Com
     // merge, cada chave é escrita por cima da sua correspondente e o resto fica.
-    await setDoc(doc(db, "users", currentUid), Object.assign({
+    const payload = Object.assign({
       data: collectLocal(),
       updatedAt: Date.now(),
       app: "v2",
-    }, identidade || {}), { merge: true });
+    }, identidade || {});
+
+    const atribuicao = atribuicaoLocal();
+    if (atribuicao) {
+      // primeiroToque nunca sobrescreve o que já está no documento remoto:
+      // o primeiro aparelho que viu o anúncio é a origem, mesmo que outro
+      // aparelho depois chegue por um UTM diferente.
+      try {
+        const snap = await getDoc(doc(db, "users", currentUid));
+        const remoto = snap.exists() ? (snap.data() || {}).atribuicao : null;
+        if (remoto && remoto.primeiroToque) {
+          atribuicao.primeiroToque = remoto.primeiroToque;
+        }
+      } catch (e) { /* sem leitura, o merge ainda preserva o restante */ }
+      payload.atribuicao = atribuicao;
+    }
+
+    await setDoc(doc(db, "users", currentUid), payload, { merge: true });
     lastError = null;
     setStatus("ok", "Salvo na sua conta");
   } catch (err) {
